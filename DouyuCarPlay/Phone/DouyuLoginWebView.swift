@@ -8,7 +8,7 @@ struct DouyuLoginWebView: UIViewRepresentable {
     var onStatusChange: () -> Void
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(onStatusChange: onStatusChange)
+        Coordinator(onStatusChange: onStatusChange, lastClearTrigger: clearSessionTrigger)
     }
 
     func makeUIView(context: Context) -> WKWebView {
@@ -42,9 +42,9 @@ struct DouyuLoginWebView: UIViewRepresentable {
         var onStatusChange: () -> Void
         var lastClearTrigger: UUID
 
-        init(onStatusChange: @escaping () -> Void) {
+        init(onStatusChange: @escaping () -> Void, lastClearTrigger: UUID) {
             self.onStatusChange = onStatusChange
-            self.lastClearTrigger = UUID()
+            self.lastClearTrigger = lastClearTrigger
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {

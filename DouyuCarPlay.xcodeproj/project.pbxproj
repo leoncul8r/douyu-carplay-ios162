@@ -18,6 +18,7 @@
 		DYC0000000000000000000028 /* PhoneRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DYC0000000000000000000018 /* PhoneRootView.swift */; };
 		DYC0000000000000000000029 /* DouyuLoginWebView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DYC0000000000000000000019 /* DouyuLoginWebView.swift */; };
 		DYC000000000000000000002A /* CarPlayPlaybackContainer.swift in Sources */ = {isa = PBXBuildFile; fileRef = DYC000000000000000000001A /* CarPlayPlaybackContainer.swift */; };
+		DYC000000000000000000002B /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = DYC0000000000000000000051 /* Assets.xcassets */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -38,6 +39,7 @@
 		DYC000000000000000000001E /* CarPlayPrivateDeclarations.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CarPlayPrivateDeclarations.h; sourceTree = "<group>"; };
 		DYC0000000000000000000040 /* DouyuCarPlay.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = DouyuCarPlay.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		DYC0000000000000000000050 /* Config.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config.xcconfig; sourceTree = "<group>"; };
+		DYC0000000000000000000051 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -77,6 +79,7 @@
 				DYC000000000000000000001B /* Info.plist */,
 				DYC000000000000000000001C /* DouyuCarPlay.entitlements */,
 				DYC000000000000000000001D /* DouyuCarPlay-Bridging-Header.h */,
+				DYC0000000000000000000051 /* Assets.xcassets */,
 				DYC0000000000000000000031 /* Bridge */,
 				DYC0000000000000000000032 /* Core */,
 				DYC0000000000000000000033 /* Phone */,
@@ -176,6 +179,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				DYC000000000000000000002B /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -233,6 +237,7 @@
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = DYC0000000000000000000050 /* Config.xcconfig */;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = "DouyuCarPlay/DouyuCarPlay.entitlements";
 				CODE_SIGN_STYLE = Manual;
 				CURRENT_PROJECT_VERSION = 1;
@@ -253,6 +258,7 @@
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = DYC0000000000000000000050 /* Config.xcconfig */;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = "DouyuCarPlay/DouyuCarPlay.entitlements";
 				CODE_SIGN_STYLE = Manual;
 				CURRENT_PROJECT_VERSION = 1;

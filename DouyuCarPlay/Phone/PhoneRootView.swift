@@ -8,6 +8,9 @@ struct PhoneRootView: View {
     @State private var showLogin = false
     @State private var showAddRoom = false
     @State private var clearLoginTrigger = UUID()
+    @State private var favoritesEditing = false
+    @State private var editingFavorite: FavoriteStreamer?
+    @State private var editingDisplayName = ""
     @State private var toast: String?
     @State private var isRefreshing = false
     @State private var addedRID = ""
@@ -28,13 +31,18 @@ struct PhoneRootView: View {
             VStack(spacing: 0) {
                 statusBar
                 TabView(selection: $tab) {
-                    followPage.tag(PhoneTab.follow)
-                    contentPage.tag(PhoneTab.content)
-                    settingsPage.tag(PhoneTab.settings)
+                    followPage
+                        .tabItem { Label("关注", systemImage: "person.2") }
+                        .tag(PhoneTab.follow)
+                    contentPage
+                        .tabItem { Label("直播", systemImage: "play.square") }
+                        .tag(PhoneTab.content)
+                    settingsPage
+                        .tabItem { Label("设置", systemImage: "gearshape") }
+                        .tag(PhoneTab.settings)
                 }
-                .tabViewStyle(.page(indexDisplayMode: .never))
             }
-            .navigationTitle("斗鱼车机")
+            .navigationTitle("斗鱼CarPlay")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
@@ -53,7 +61,7 @@ struct PhoneRootView: View {
                         .padding(.horizontal, 16)
                         .padding(.vertical, 10)
                         .background(.ultraThinMaterial, in: Capsule())
-                        .padding(.bottom, 24)
+                        .padding(.bottom, 72)
                         .transition(.opacity)
                 }
             }
@@ -73,6 +81,9 @@ struct PhoneRootView: View {
             }
             .sheet(isPresented: $showAddRoom) {
                 addRoomSheet
+            }
+            .sheet(item: $editingFavorite) { fav in
+                editFavoriteSheet(fav)
             }
             .task {
                 updateLoginState()
@@ -109,133 +120,171 @@ struct PhoneRootView: View {
         .background(Color(.systemGroupedBackground))
     }
 
-    private var bottomTabs: some View {
-        HStack {
-            ForEach(PhoneTab.allCases, id: \.self) { item in
-                Button {
-                    tab = item
-                } label: {
-                    VStack(spacing: 2) {
-                        Image(systemName: icon(for: item))
-                        Text(item.rawValue).font(.caption2)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .foregroundStyle(tab == item ? Color.accentColor : Color.secondary)
-                }
-            }
-        }
-        .padding(.vertical, 8)
-        .background(.bar)
-    }
-
-    private func icon(for tab: PhoneTab) -> String {
-        switch tab {
-        case .follow: return "person.2"
-        case .content: return "play.square"
-        case .settings: return "gearshape"
-        }
-    }
-
     // MARK: - Follow Page
 
     private var followPage: some View {
-        VStack(spacing: 0) {
-            List {
-                Section {
-                    if isLoggedIn {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text("斗鱼账号已登录")
-                                Text("关注列表与车机直播共用登录态")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Button("切换") {
-                                clearLoginTrigger = UUID()
-                                showLogin = true
-                            }
-                            .font(.caption)
+        List {
+            Section {
+                if isLoggedIn {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("斗鱼账号已登录")
+                            Text("关注列表与车机直播共用登录态")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
                         }
-                        Button("退出登录") {
-                            Task {
-                                await DouyuAuth.shared.clearSession()
-                                updateLoginState()
-                                showToast("已退出登录，本地收藏保留")
-                            }
-                        }
-                        .foregroundStyle(.red)
-                        .font(.subheadline)
-                    } else {
-                        Button {
+                        Spacer()
+                        Button("切换") {
+                            clearLoginTrigger = UUID()
                             showLogin = true
-                        } label: {
-                            Label("登录斗鱼账号，同步关注列表", systemImage: "person.crop.circle.badge.plus")
+                        }
+                        .font(.caption)
+                    }
+                    Button("退出登录") {
+                        Task {
+                            await DouyuAuth.shared.clearSession()
+                            updateLoginState()
+                            showToast("已退出登录，本地收藏保留")
                         }
                     }
-                } header: {
-                    Text("账号")
-                }
-
-                Section {
-                    if store.favorites.isEmpty {
-                        Text("暂无收藏，点主播右侧星标添加")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    } else {
-                        ForEach(store.favorites) { fav in
-                            HStack(spacing: 10) {
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(fav.displayName.isEmpty ? (fav.nickname.isEmpty ? fav.rid : fav.nickname) : fav.displayName)
-                                        .font(.headline)
-                                    Text(fav.isLive ? "在播 · \(fav.category)" : "未开播")
-                                        .font(.caption)
-                                        .foregroundStyle(fav.isLive ? Color.green : Color.secondary)
-                                }
-                                Spacer()
-                                Button {
-                                    sendToCarPlay(rid: fav.rid, name: fav.displayName)
-                                } label: {
-                                    Text("发送至车机")
-                                        .font(.caption)
-                                }
-                                .buttonStyle(.borderedProminent)
-                                .disabled(!store.carPlayConnected)
-                            }
-                            .swipeActions(edge: .trailing) {
-                                Button(role: .destructive) {
-                                    if let index = store.favorites.firstIndex(where: { $0.rid == fav.rid }) {
-                                        store.favorites.remove(at: index)
-                                        store.saveFavorites()
-                                    }
-                                } label: {
-                                    Label("取消收藏", systemImage: "star.slash")
-                                }
-                            }
-                        }
-                    }
+                    .foregroundStyle(.red)
+                    .font(.subheadline)
+                } else {
                     Button {
-                        showAddRoom = true
+                        showLogin = true
                     } label: {
-                        Label("按房间号添加收藏", systemImage: "plus.circle")
+                        Label("登录斗鱼账号，同步关注列表", systemImage: "person.crop.circle.badge.plus")
                     }
-                } header: {
-                    Text("车机收藏（仅开播的收藏主播显示在车机）")
                 }
+            } header: {
+                Text("账号")
+            }
 
-                if !store.followed.isEmpty {
-                    Section {
-                        ForEach(store.followed) { streamer in
-                            streamerRow(streamer)
+            Section {
+                if store.favorites.isEmpty {
+                    Text("暂无收藏，可从下方关注列表点星标，或按房间号添加")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(Array(store.favorites.enumerated()), id: \.element.rid) { index, fav in
+                        favoriteRow(fav, index: index)
+                            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                                Button(role: .destructive) {
+                                    store.removeFavorite(rid: fav.rid)
+                                    showToast("已取消收藏")
+                                } label: {
+                                    Label("删除", systemImage: "trash")
+                                }
+                            }
+                    }
+                }
+                Button {
+                    showAddRoom = true
+                } label: {
+                    Label("按房间号添加收藏", systemImage: "plus.circle")
+                }
+            } header: {
+                HStack {
+                    Text("车机收藏（仅开播的收藏主播显示在车机）")
+                    Spacer()
+                    if !store.favorites.isEmpty {
+                        Button(favoritesEditing ? "完成" : "编辑") {
+                            withAnimation { favoritesEditing.toggle() }
                         }
-                    } header: {
-                        Text("我的关注（\(store.followed.count)）")
+                        .font(.subheadline)
                     }
                 }
             }
-            .listStyle(.insetGrouped)
-            bottomTabs
+
+            if !store.followed.isEmpty {
+                Section {
+                    ForEach(store.followed) { streamer in
+                        streamerRow(streamer)
+                    }
+                } header: {
+                    Text("我的关注（\(store.followed.count)）")
+                }
+            }
         }
+        .listStyle(.insetGrouped)
+    }
+
+    private func favoriteRow(_ fav: FavoriteStreamer, index: Int) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Button {
+                    editingFavorite = fav
+                    editingDisplayName = fav.displayName
+                } label: {
+                    HStack(spacing: 5) {
+                        Text(fav.displayName.isEmpty ? (fav.nickname.isEmpty ? fav.rid : fav.nickname) : fav.displayName)
+                            .font(.headline)
+                            .foregroundStyle(.primary)
+                        Image(systemName: "pencil")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .buttonStyle(.plain)
+
+                Text(fav.isLive ? "在播 · \(fav.category)" : "未开播")
+                    .font(.caption)
+                    .foregroundStyle(fav.isLive ? Color.green : Color.secondary)
+                    .lineLimit(1)
+
+                Spacer()
+
+                if favoritesEditing {
+                    HStack(spacing: 4) {
+                        Button {
+                            store.moveFavorite(from: index, to: index - 1)
+                        } label: {
+                            Image(systemName: "chevron.up")
+                                .font(.caption.weight(.semibold))
+                                .frame(width: 28, height: 28)
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(index == 0)
+
+                        Button {
+                            store.moveFavorite(from: index, to: index + 1)
+                        } label: {
+                            Image(systemName: "chevron.down")
+                                .font(.caption.weight(.semibold))
+                                .frame(width: 28, height: 28)
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(index == store.favorites.count - 1)
+
+                        Button(role: .destructive) {
+                            store.removeFavorite(rid: fav.rid)
+                            if store.favorites.isEmpty { favoritesEditing = false }
+                        } label: {
+                            Image(systemName: "trash")
+                                .font(.caption.weight(.semibold))
+                                .frame(width: 28, height: 28)
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                }
+            }
+
+            Button {
+                sendToCarPlay(rid: fav.rid, name: fav.displayName)
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "tv.and.mediabox")
+                        .font(.headline)
+                    Text("发送至车机")
+                        .font(.headline)
+                }
+                .frame(maxWidth: .infinity, minHeight: 50)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderedProminent)
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+        }
+        .padding(.vertical, 4)
     }
 
     private func streamerRow(_ streamer: FollowedStreamer) -> some View {
@@ -327,60 +376,58 @@ struct PhoneRootView: View {
                 }
             }
             .listStyle(.insetGrouped)
-            bottomTabs
         }
     }
 
     // MARK: - Settings Page
 
     private var settingsPage: some View {
-        VStack(spacing: 0) {
-            List {
-                Section {
-                    Toggle("车机默认显示画面", isOn: Binding(
-                        get: { store.showVideoByDefault },
-                        set: { store.setShowVideoByDefault($0) }
-                    ))
-                } header: {
-                    Text("播放偏好")
-                } footer: {
-                    Text("默认关闭：车机点击收藏主播后先仅播放声音，需主动点「显示画面」。开启后车机进房直达画面，跳过仅音频。")
-                }
-
-                Section {
-                    HStack {
-                        Text("CarPlay 连接")
-                        Spacer()
-                        Text(store.carPlayConnected ? "已连接" : "未连接")
-                            .foregroundStyle(.secondary)
-                    }
-                    HStack {
-                        Text("收藏同步数量")
-                        Spacer()
-                        Text("\(store.favorites.count)")
-                            .foregroundStyle(.secondary)
-                    }
-                    if !store.lastSyncMessage.isEmpty {
-                        Text(store.lastSyncMessage)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                } header: {
-                    Text("车机状态")
-                }
-
-                Section {
-                    Text("本 App 手机端不加载直播、不播放声音或画面，仅作配置与遥控；所有播放都在车机完成。行驶中观看画面存在安全与法律风险，建议仅在停车或后排使用。")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                } header: {
-                    Text("安全提示")
-                }
+        List {
+            Section {
+                Toggle("车机默认显示画面", isOn: Binding(
+                    get: { store.showVideoByDefault },
+                    set: { store.setShowVideoByDefault($0) }
+                ))
+            } header: {
+                Text("播放偏好")
+            } footer: {
+                Text("默认关闭：车机点击收藏主播后先仅播放声音，需主动点「显示画面」。开启后车机进房直达画面，跳过仅音频。")
             }
-            .listStyle(.insetGrouped)
-            bottomTabs
+
+            Section {
+                HStack {
+                    Text("CarPlay 连接")
+                    Spacer()
+                    Text(store.carPlayConnected ? "已连接" : "未连接")
+                        .foregroundStyle(.secondary)
+                }
+                HStack {
+                    Text("收藏同步数量")
+                    Spacer()
+                    Text("\(store.favorites.count)")
+                        .foregroundStyle(.secondary)
+                }
+                if !store.lastSyncMessage.isEmpty {
+                    Text(store.lastSyncMessage)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            } header: {
+                Text("车机状态")
+            }
+
+            Section {
+                Text("本 App 手机端不加载直播、不播放声音或画面，仅作配置与遥控；所有播放都在车机完成。行驶中观看画面存在安全与法律风险，建议仅在停车或后排使用。")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            } header: {
+                Text("安全提示")
+            }
         }
+        .listStyle(.insetGrouped)
     }
+
+    // MARK: - Sheets
 
     private var addRoomSheet: some View {
         NavigationStack {
@@ -389,7 +436,7 @@ struct PhoneRootView: View {
                     TextField("输入斗鱼房间号，例如 6979222", text: $addedRID)
                         .keyboardType(.numberPad)
                 } footer: {
-                    Text("添加后立即出现在车机收藏中，可长按/左滑改显示名或取消收藏。")
+                    Text("添加后出现在车机收藏中，可在「车机收藏」点「编辑」改名、排序或删除。")
                 }
                 Button("添加并刷新") {
                     let rid = addedRID.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -407,6 +454,42 @@ struct PhoneRootView: View {
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button("取消") { showAddRoom = false }
+                }
+            }
+        }
+    }
+
+    private func editFavoriteSheet(_ fav: FavoriteStreamer) -> some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("车机显示名称", text: $editingDisplayName)
+                } header: {
+                    Text("房间 \(fav.rid)")
+                } footer: {
+                    Text("仅用于车机列表显示，可改成好记的名字，例如「6657」。")
+                }
+                if !fav.nickname.isEmpty {
+                    Section {
+                        Text(fav.nickname)
+                            .foregroundStyle(.secondary)
+                    } header: {
+                        Text("主播昵称")
+                    }
+                }
+            }
+            .navigationTitle("编辑收藏")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { editingFavorite = nil }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("保存") {
+                        store.updateFavoriteDisplayName(rid: fav.rid, name: editingDisplayName)
+                        store.requestCarPlayReload()
+                        editingFavorite = nil
+                    }
                 }
             }
         }

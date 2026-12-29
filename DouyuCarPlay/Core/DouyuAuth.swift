@@ -59,7 +59,12 @@ final class DouyuAuth {
         return propsList.compactMap { dict -> HTTPCookie? in
             var props: [HTTPCookiePropertyKey: Any] = [:]
             for (key, value) in dict {
-                props[HTTPCookiePropertyKey(rawValue: key)] = value
+                let propKey = HTTPCookiePropertyKey(rawValue: key)
+                if propKey == .expires, let seconds = value as? TimeInterval {
+                    props[propKey] = Date(timeIntervalSince1970: seconds)
+                } else {
+                    props[propKey] = value
+                }
             }
             return HTTPCookie(properties: props)
         }
@@ -120,14 +125,15 @@ final class DouyuAuth {
                 HTTPCookiePropertyKey.path.rawValue: cookie.path
             ]
             if let expires = cookie.expiresDate {
-                p[HTTPCookiePropertyKey.expires.rawValue] = expires
+                p[HTTPCookiePropertyKey.expires.rawValue] = expires.timeIntervalSince1970
             }
             if cookie.isSecure {
                 p[HTTPCookiePropertyKey.secure.rawValue] = true
             }
             return p
         }
-        guard let data = try? JSONSerialization.data(withJSONObject: props) else { return }
+        guard JSONSerialization.isValidJSONObject(props),
+              let data = try? JSONSerialization.data(withJSONObject: props) else { return }
         saveData(data)
     }
 

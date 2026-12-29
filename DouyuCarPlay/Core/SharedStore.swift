@@ -179,6 +179,22 @@ final class SharedStore: ObservableObject {
         saveFavorites()
     }
 
+    func removeFavorite(rid: String) {
+        favorites.removeAll { $0.rid == rid }
+        saveFavorites()
+        requestCarPlayReload()
+    }
+
+    func moveFavorite(from source: Int, to destination: Int) {
+        guard favorites.indices.contains(source),
+              destination >= 0, destination < favorites.count,
+              source != destination else { return }
+        let item = favorites.remove(at: source)
+        favorites.insert(item, at: destination)
+        saveFavorites()
+        requestCarPlayReload()
+    }
+
     func updateFavoriteDisplayName(rid: String, name: String) {
         guard let index = favorites.firstIndex(where: { $0.rid == rid }) else { return }
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
