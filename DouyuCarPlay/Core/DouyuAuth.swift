@@ -57,9 +57,10 @@ final class DouyuAuth {
             return []
         }
         return propsList.compactMap { dict -> HTTPCookie? in
-            let props = Dictionary(uniqueKeysWithValues: dict.compactMap { key, value in
-                HTTPCookiePropertyKey(rawValue: key).map { ($0, value) }
-            })
+            var props: [HTTPCookiePropertyKey: Any] = [:]
+            for (key, value) in dict {
+                props[HTTPCookiePropertyKey(rawValue: key)] = value
+            }
             return HTTPCookie(properties: props)
         }
     }
