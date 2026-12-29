@@ -100,7 +100,8 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         store.syncFromAppGroup()
         let liveFavorites = store.favorites.filter { $0.isLive }
         let items: [CPListItem] = liveFavorites.map { fav in
-            let detail = [fav.category, fav.popularity].filter { !$0.isEmpty }.joined(separator: " · ")
+            let detail = [fav.category, fav.popularity.isEmpty ? "" : "\(fav.popularity)热度"]
+                .filter { !$0.isEmpty }.joined(separator: " · ")
             let isReplay = store.isReplay(fav.rid)
             let status = isReplay ? "轮播中" : "直播中"
             let item = CPListItem(text: fav.displayName, detailText: detail.isEmpty ? status : "\(status) · \(detail)")

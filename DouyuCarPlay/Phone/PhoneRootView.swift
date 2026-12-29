@@ -215,7 +215,8 @@ struct PhoneRootView: View {
     }
 
     private func favoriteRow(_ fav: FavoriteStreamer, index: Int) -> some View {
-        let detail = [fav.category, fav.popularity].filter { !$0.isEmpty }.joined(separator: " · ")
+        let detail = [fav.category, fav.popularity.isEmpty ? "" : "\(fav.popularity)热度"]
+            .filter { !$0.isEmpty }.joined(separator: " · ")
         let isReplay = store.isReplay(fav.rid)
         let statusPrefix = isReplay ? "录播" : "在播"
         return VStack(alignment: .leading, spacing: 6) {
@@ -294,7 +295,8 @@ struct PhoneRootView: View {
     private func streamerRow(_ streamer: FollowedStreamer) -> some View {
         let isFav = store.isFavorite(streamer.rid)
         let isReplay = store.isReplay(streamer.rid)
-        let detail = [streamer.category, streamer.popularity].filter { !$0.isEmpty }.joined(separator: " · ")
+        let detail = [streamer.category, streamer.popularity.isEmpty ? "" : "\(streamer.popularity)热度"]
+            .filter { !$0.isEmpty }.joined(separator: " · ")
         return HStack(spacing: 10) {
             Button {
                 sendToCarPlay(rid: streamer.rid, name: isFav ? favoriteName(for: streamer.rid) : streamer.nickname)
@@ -381,7 +383,8 @@ struct PhoneRootView: View {
                                                 .background(Color.orange.opacity(0.18), in: Capsule())
                                                 .foregroundStyle(.orange)
                                         }
-                                        Text([streamer.category, streamer.popularity].filter { !$0.isEmpty }.joined(separator: " · "))
+                                        Text([streamer.category, streamer.popularity.isEmpty ? "" : "\(streamer.popularity)热度"]
+                                            .filter { !$0.isEmpty }.joined(separator: " · "))
                                             .font(.caption)
                                             .foregroundStyle(.secondary)
                                             .lineLimit(1)
