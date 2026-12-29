@@ -56,7 +56,12 @@ final class DouyuAuth {
               let propsList = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
             return []
         }
-        return propsList.compactMap { HTTPCookie(properties: $0) }
+        return propsList.compactMap { dict -> HTTPCookie? in
+            let props = Dictionary(uniqueKeysWithValues: dict.compactMap { key, value in
+                HTTPCookiePropertyKey(rawValue: key).map { ($0, value) }
+            })
+            return HTTPCookie(properties: props)
+        }
     }
 
     func isLoggedIn() -> Bool {

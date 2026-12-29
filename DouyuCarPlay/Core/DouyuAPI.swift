@@ -15,7 +15,7 @@ struct RoomSnapshot {
 /// mobile HTML / embedded SSR JSON and can be updated without touching the UI.
 enum DouyuAPI {
     static func fetchRoom(rid: String) async -> RoomSnapshot? {
-        guard let data = try? await URLSession.shared.data(for: DouyuAuth.shared.makeRequest(url: DYCConstants.roomURL(rid))),
+        guard let (data, _) = try? await URLSession.shared.data(for: DouyuAuth.shared.makeRequest(url: DYCConstants.roomURL(rid))),
               let html = String(data: data, encoding: .utf8) else {
             return nil
         }
