@@ -65,7 +65,10 @@ struct PhoneRootView: View {
                         .transition(.opacity)
                 }
             }
-            .sheet(isPresented: $showLogin, onDismiss: { updateLoginState() }) {
+            .sheet(isPresented: $showLogin, onDismiss: {
+                updateLoginState()
+                refresh()
+            }) {
                 NavigationStack {
                     DouyuLoginWebView(clearSessionTrigger: clearLoginTrigger) {
                         updateLoginState()
@@ -143,6 +146,8 @@ struct PhoneRootView: View {
                     Button("退出登录") {
                         Task {
                             await DouyuAuth.shared.clearSession()
+                            store.followed = []
+                            store.saveFollowed()
                             updateLoginState()
                             showToast("已退出登录，本地收藏保留")
                         }
@@ -210,61 +215,55 @@ struct PhoneRootView: View {
     }
 
     private func favoriteRow(_ fav: FavoriteStreamer, index: Int) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        let detail = [fav.category, fav.popularity].filter { !$0.isEmpty }.joined(separator: " · ")
+        return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                Button {
-                    editingFavorite = fav
-                    editingDisplayName = fav.displayName
-                } label: {
-                    HStack(spacing: 5) {
-                        Text(fav.displayName.isEmpty ? (fav.nickname.isEmpty ? fav.rid : fav.nickname) : fav.displayName)
-                            .font(.headline)
-                            .foregroundStyle(.primary)
-                        Image(systemName: "pencil")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
+                if favoritesEditing {
+                    Text(fav.displayName.isEmpty ? (fav.nickname.isEmpty ? fav.rid : fav.nickname) : fav.displayName)
+                        .font(.headline)
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                } else {
+                    Button {
+                        openEditFavorite(fav)
+                    } label: {
+                        HStack(spacing: 5) {
+                            Text(fav.displayName.isEmpty ? (fav.nickname.isEmpty ? fav.rid : fav.nickname) : fav.displayName)
+                                .font(.headline)
+                                .foregroundStyle(.primary)
+                                .lineLimit(1)
+                            Image(systemName: "pencil")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
                     }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
 
-                Text(fav.isLive ? "在播 · \(fav.category)" : "未开播")
-                    .font(.caption)
-                    .foregroundStyle(fav.isLive ? Color.green : Color.secondary)
-                    .lineLimit(1)
+                if !favoritesEditing {
+                    Text(fav.isLive ? (detail.isEmpty ? "在播" : "在播 · \(detail)") : "未开播")
+                        .font(.caption)
+                        .foregroundStyle(fav.isLive ? Color.green : Color.secondary)
+                        .lineLimit(1)
+                }
 
-                Spacer()
+                Spacer(minLength: 4)
 
                 if favoritesEditing {
                     HStack(spacing: 4) {
-                        Button {
+                        favoriteEditButton("pencil", disabled: false) {
+                            openEditFavorite(fav)
+                        }
+                        favoriteEditButton("chevron.up", disabled: index == 0) {
                             store.moveFavorite(from: index, to: index - 1)
-                        } label: {
-                            Image(systemName: "chevron.up")
-                                .font(.caption.weight(.semibold))
-                                .frame(width: 28, height: 28)
                         }
-                        .buttonStyle(.bordered)
-                        .disabled(index == 0)
-
-                        Button {
+                        favoriteEditButton("chevron.down", disabled: index == store.favorites.count - 1) {
                             store.moveFavorite(from: index, to: index + 1)
-                        } label: {
-                            Image(systemName: "chevron.down")
-                                .font(.caption.weight(.semibold))
-                                .frame(width: 28, height: 28)
                         }
-                        .buttonStyle(.bordered)
-                        .disabled(index == store.favorites.count - 1)
-
-                        Button(role: .destructive) {
+                        favoriteEditButton("trash", role: .destructive, disabled: false) {
                             store.removeFavorite(rid: fav.rid)
                             if store.favorites.isEmpty { favoritesEditing = false }
-                        } label: {
-                            Image(systemName: "trash")
-                                .font(.caption.weight(.semibold))
-                                .frame(width: 28, height: 28)
                         }
-                        .buttonStyle(.bordered)
                     }
                 }
             }
@@ -274,21 +273,42 @@ struct PhoneRootView: View {
             } label: {
                 HStack(spacing: 8) {
                     Image(systemName: "tv.and.mediabox")
-                        .font(.headline)
-                    Text("发送至车机")
-                        .font(.headline)
+                        .font(.subheadline.weight(.semibold))
+                    Text("车机播放")
+                        .font(.subheadline.weight(.semibold))
                 }
-                .frame(maxWidth: .infinity, minHeight: 50)
+                .frame(maxWidth: .infinity, minHeight: 38)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.borderedProminent)
-            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .clipShape(RoundedRectangle(cornerRadius: 10))
         }
         .padding(.vertical, 4)
     }
 
+    private func favoriteEditButton(
+        _ systemName: String,
+        role: ButtonRole? = nil,
+        disabled: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(role: role, action: action) {
+            Image(systemName: systemName)
+                .font(.caption.weight(.semibold))
+                .frame(width: 28, height: 28)
+        }
+        .buttonStyle(.bordered)
+        .disabled(disabled)
+    }
+
+    private func openEditFavorite(_ fav: FavoriteStreamer) {
+        editingFavorite = fav
+        editingDisplayName = fav.displayName
+    }
+
     private func streamerRow(_ streamer: FollowedStreamer) -> some View {
         let isFav = store.isFavorite(streamer.rid)
+        let detail = [streamer.category, streamer.popularity].filter { !$0.isEmpty }.joined(separator: " · ")
         return HStack(spacing: 10) {
             Button {
                 sendToCarPlay(rid: streamer.rid, name: isFav ? favoriteName(for: streamer.rid) : streamer.nickname)
@@ -307,7 +327,7 @@ struct PhoneRootView: View {
                                     .foregroundStyle(.green)
                             }
                         }
-                        Text(streamer.isLive ? "\(streamer.category) · \(streamer.popularity)" : "未开播")
+                        Text(streamer.isLive ? (detail.isEmpty ? "在播" : detail) : "未开播")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)

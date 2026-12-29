@@ -10,9 +10,9 @@ struct RoomSnapshot {
     let isLive: Bool
 }
 
-/// Reads Douyu data from the logged-in mobile H5 pages.
+/// Reads Douyu data from the logged-in mobile H5 endpoints and room pages.
 /// Douyu has no public API, so every endpoint here is best-effort parsing of
-/// mobile HTML / embedded SSR JSON and can be updated without touching the UI.
+/// authenticated H5 JSON / embedded SSR room data.
 enum DouyuAPI {
     static func fetchRoom(rid: String) async -> RoomSnapshot? {
         guard let (data, _) = try? await URLSession.shared.data(for: DouyuAuth.shared.makeRequest(url: DYCConstants.roomURL(rid))),
@@ -51,40 +51,94 @@ enum DouyuAPI {
         )
     }
 
-    /// Best-effort discovery of followed room IDs from logged-in H5 endpoints.
-    /// Returns nil when nothing parsable is returned so local cache is preserved.
-    static func fetchFollowedRIDs() async -> [String]? {
-        let candidates = [
-            "https://m.douyu.com/api/room/follow/list",
-            "https://m.douyu.com/user/follow",
-            "https://m.douyu.com/my/follow"
-        ]
-        var collected: [String] = []
-        for urlString in candidates {
-            guard let url = URL(string: urlString),
-                  let (data, response) = try? await URLSession.shared.data(for: DouyuAuth.shared.makeRequest(url: url)),
+    /// Fetches the real followed-room list used by m.douyu.com/follow.
+    /// Returns nil only when the request fails or is not authenticated;
+    /// an empty array means the account genuinely follows nobody.
+    static func fetchFollowedRooms() async -> [RoomSnapshot]? {
+        var lastError = false
+
+        // Primary: mobile H5 "我的关注" endpoint, paginated with offset/limit.
+        let limit = 20
+        var offset = 0
+        var primary: [RoomSnapshot] = []
+        for _ in 0..<10 {
+            let urlString = "https://m.douyu.com/hgapi/livenc/follow/queryFollowRoomList?offset=\(offset)&limit=\(limit)"
+            guard let url = URL(string: urlString) else { break }
+            var request = DouyuAuth.shared.makeRequest(url: url)
+            request.setValue("https://m.douyu.com/follow", forHTTPHeaderField: "Referer")
+            request.setValue("application/json, text/plain, */*", forHTTPHeaderField: "Accept")
+            guard let (data, response) = try? await URLSession.shared.data(for: request),
                   let http = response as? HTTPURLResponse, http.statusCode == 200,
                   let text = String(data: data, encoding: .utf8),
-                  !text.contains("当前页面不存在") else { continue }
-            let rids = extractRIDs(from: text)
-            if !rids.isEmpty {
-                for rid in rids where !collected.contains(rid) { collected.append(rid) }
+                  !text.contains("请提供token"), !text.contains("未登录"),
+                  let json = try? JSONSerialization.jsonObject(with: data) else {
+                lastError = true
                 break
             }
+            guard apiSucceeded(json) else {
+                lastError = true
+                break
+            }
+            let batch = extractRoomObjects(from: json).compactMap { snapshot(from: $0) }
+            if batch.isEmpty { break }
+            for item in batch where !primary.contains(where: { $0.rid == item.rid }) {
+                primary.append(item)
+            }
+            if batch.count < limit { break }
+            offset += limit
         }
-        return collected.isEmpty ? nil : collected
+        if !lastError { return primary }
+
+        // Fallbacks: PC web follow endpoints (different JSON shapes, same login cookies).
+        let fallbacks = [
+            ("https://www.douyu.com/wgapi/livenc/liveweb/follow/list", "https://www.douyu.com/"),
+            ("https://www.douyu.com/wgapi/livenc/liveweb/follow/top3", "https://www.douyu.com/")
+        ]
+        for (urlString, referer) in fallbacks {
+            guard let url = URL(string: urlString) else { continue }
+            var request = DouyuAuth.shared.makeRequest(url: url)
+            request.setValue(referer, forHTTPHeaderField: "Referer")
+            request.setValue("application/json, text/plain, */*", forHTTPHeaderField: "Accept")
+            guard let (data, response) = try? await URLSession.shared.data(for: request),
+                  let http = response as? HTTPURLResponse, http.statusCode == 200,
+                  let json = try? JSONSerialization.jsonObject(with: data),
+                  apiSucceeded(json) else { continue }
+            let rooms = extractRoomObjects(from: json).compactMap { snapshot(from: $0) }
+            if !rooms.isEmpty { return rooms }
+        }
+        return nil
     }
 
-    /// Refreshes followed streamers' live status and metadata, then syncs favorites.
+    /// Refreshes followed streamers from the authenticated follow list and
+    /// updates live status / metadata of local favorites.
     @MainActor
     static func refreshFollowed() async {
         let store = SharedStore.shared
-        var rids = Set(store.followed.map { $0.rid })
-        rids.formUnion(store.favorites.map { $0.rid })
-        if let discovered = await fetchFollowedRIDs() {
-            rids.formUnion(discovered)
+        let discovered = await fetchFollowedRooms()
+
+        if let discovered {
+            var merged: [FollowedStreamer] = []
+            for item in discovered.sorted(by: { $0.rid < $1.rid }) {
+                let existing = store.followed.first(where: { $0.rid == item.rid })
+                merged.append(FollowedStreamer(
+                    rid: item.rid,
+                    nickname: item.nickname.isEmpty ? (existing?.nickname ?? item.rid) : item.nickname,
+                    roomName: item.roomName,
+                    category: item.category,
+                    popularity: item.popularity,
+                    coverURL: item.coverURL,
+                    avatarURL: existing?.avatarURL ?? "",
+                    isLive: item.isLive
+                ))
+            }
+            store.followed = merged
+            store.saveFollowed()
         }
 
+        // Fetch room details for favorites (and cached follows when the list API failed),
+        // so manually added rooms such as 6657 still show live state and category.
+        let rids = Set(store.favorites.map { $0.rid })
+            .union(discovered == nil ? store.followed.map { $0.rid } : [])
         let snapshots = await withTaskGroup(of: RoomSnapshot?.self) { group in
             for rid in rids {
                 group.addTask { await fetchRoom(rid: rid) }
@@ -95,26 +149,32 @@ enum DouyuAPI {
             }
             return result
         }
+        let snapshotMap = Dictionary(uniqueKeysWithValues: snapshots.map { ($0.rid, $0) })
 
-        var updated: [FollowedStreamer] = []
-        for snapshot in snapshots.sorted(by: { $0.rid < $1.rid }) {
-            let existing = store.followed.first(where: { $0.rid == snapshot.rid })
-            updated.append(FollowedStreamer(
-                rid: snapshot.rid,
-                nickname: snapshot.nickname.isEmpty ? (existing?.nickname ?? snapshot.rid) : snapshot.nickname,
-                roomName: snapshot.roomName,
-                category: snapshot.category,
-                popularity: snapshot.popularity,
-                coverURL: snapshot.coverURL,
-                avatarURL: existing?.avatarURL ?? "",
-                isLive: snapshot.isLive
-            ))
-        }
-        if !updated.isEmpty {
-            store.followed = updated
+        if let discovered {
+            // Enrich followed items that had no category/popularity in the follow API.
+            for index in store.followed.indices {
+                guard let snap = snapshotMap[store.followed[index].rid] else { continue }
+                let item = store.followed[index]
+                if item.category.isEmpty && !snap.category.isEmpty { store.followed[index].category = snap.category }
+                if item.popularity.isEmpty && !snap.popularity.isEmpty { store.followed[index].popularity = snap.popularity }
+            }
             store.saveFollowed()
         }
+
+        for index in store.favorites.indices {
+            guard let snap = snapshotMap[store.favorites[index].rid] else { continue }
+            var fav = store.favorites[index]
+            if !snap.nickname.isEmpty { fav.nickname = snap.nickname }
+            if !snap.roomName.isEmpty { fav.roomName = snap.roomName }
+            if !snap.category.isEmpty { fav.category = snap.category }
+            if !snap.popularity.isEmpty { fav.popularity = snap.popularity }
+            if !snap.coverURL.isEmpty { fav.coverURL = snap.coverURL }
+            fav.isLive = snap.isLive
+            store.favorites[index] = fav
+        }
         store.applyFollowedMetadata()
+        store.saveFavorites()
         store.requestCarPlayReload()
     }
 
@@ -151,6 +211,88 @@ enum DouyuAPI {
 
     // MARK: - Helpers
 
+    private static func apiSucceeded(_ json: Any) -> Bool {
+        guard let dict = json as? [String: Any] else { return false }
+        if let failed = codeFailed(in: dict) { return !failed }
+        if let nested = dict["data"] as? [String: Any], let failed = codeFailed(in: nested) {
+            return !failed
+        }
+        return true
+    }
+
+    private static func codeFailed(in dict: [String: Any]) -> Bool? {
+        guard let code = dict["error"] ?? dict["code"] else { return nil }
+        if let number = code as? NSNumber { return number.intValue != 0 }
+        if let string = code as? String { return string != "0" }
+        return false
+    }
+
+    private static func extractRoomObjects(from json: Any) -> [[String: Any]] {
+        var results: [[String: Any]] = []
+        var seen: Set<String> = []
+        func walk(_ value: Any) {
+            if let dict = value as? [String: Any] {
+                let rid = stringValue(in: dict, keys: ["room_id", "rid", "roomId"])
+                let hasRoomFields = dict["nickname"] != nil || dict["nn"] != nil ||
+                    dict["room_name"] != nil || dict["rn"] != nil ||
+                    dict["showStatus"] != nil || dict["show_status"] != nil ||
+                    dict["isLive"] != nil
+                if !rid.isEmpty && hasRoomFields {
+                    if !seen.contains(rid) {
+                        seen.insert(rid)
+                        results.append(dict)
+                    }
+                    return
+                }
+                for nested in dict.values { walk(nested) }
+            } else if let array = value as? [Any] {
+                for nested in array { walk(nested) }
+            }
+        }
+        walk(json)
+        return results
+    }
+
+    private static func snapshot(from dict: [String: Any]) -> RoomSnapshot? {
+        let rid = stringValue(in: dict, keys: ["room_id", "rid", "roomId"])
+        guard !rid.isEmpty else { return nil }
+        let nickname = stringValue(in: dict, keys: ["nickname", "nn", "owner_name", "anchorName"])
+        let roomName = stringValue(in: dict, keys: ["room_name", "rn", "roomName", "title"])
+        let category = stringValue(in: dict, keys: ["cate2Name", "cate_name", "categoryName", "category"])
+        let popularity = stringValue(in: dict, keys: ["hn", "ol", "popularity", "hot"])
+        let coverURL = stringValue(in: dict, keys: ["room_src", "rs16", "rs1", "roomSrc", "cover", "coverURL"])
+            .replacingOccurrences(of: "\\/", with: "/")
+        let liveValue = dict["showStatus"] ?? dict["show_status"] ?? dict["isLive"] ?? dict["live_status"]
+        let isLive: Bool
+        if let number = liveValue as? NSNumber {
+            isLive = number.intValue == 1
+        } else if let string = liveValue as? String {
+            isLive = string == "1"
+        } else {
+            isLive = false
+        }
+        guard !nickname.isEmpty || !roomName.isEmpty || isLive else { return nil }
+        return RoomSnapshot(
+            rid: rid,
+            nickname: unescape(nickname),
+            roomName: unescape(roomName),
+            category: unescape(category),
+            popularity: unescape(popularity),
+            coverURL: unescape(coverURL),
+            isLive: isLive
+        )
+    }
+
+    private static func stringValue(in dict: [String: Any], keys: [String]) -> String {
+        for key in keys {
+            if let value = dict[key] {
+                if let string = value as? String { return string }
+                if let number = value as? NSNumber { return number.stringValue }
+            }
+        }
+        return ""
+    }
+
     private static func firstString(in text: String, key: String) -> String? {
         let pattern = "\"\(key)\":\"((?:\\\\.|[^\"\\\\])*)\""
         guard let regex = try? NSRegularExpression(pattern: pattern, options: []),
@@ -167,27 +309,6 @@ enum DouyuAPI {
             return nil
         }
         return Int((text as NSString).substring(with: match.range(at: 1)))
-    }
-
-    private static func extractRIDs(from text: String) -> [String] {
-        var rids: [String] = []
-        // JSON form: "rid":1234567
-        if let regex = try? NSRegularExpression(pattern: "\"rid\":(\\d{4,9})", options: []) {
-            let ns = text as NSString
-            for match in regex.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
-                let rid = ns.substring(with: match.range(at: 1))
-                if !rids.contains(rid) { rids.append(rid) }
-            }
-        }
-        // H5 link form: m.douyu.com/1234567
-        if rids.isEmpty, let regex = try? NSRegularExpression(pattern: "m\\.douyu\\.com/(\\d{4,9})", options: []) {
-            let ns = text as NSString
-            for match in regex.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
-                let rid = ns.substring(with: match.range(at: 1))
-                if !rids.contains(rid) { rids.append(rid) }
-            }
-        }
-        return Array(rids.prefix(80))
     }
 
     private static func unescape(_ value: String) -> String {
