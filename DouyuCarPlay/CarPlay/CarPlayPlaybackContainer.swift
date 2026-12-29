@@ -28,7 +28,6 @@ final class CarPlayPlaybackContainer: UIView, WKNavigationDelegate, WKScriptMess
         config.mediaTypesRequiringUserActionForPlayback = []
         config.preferences.javaScriptCanOpenWindowsAutomatically = false
         let contentController = WKUserContentController()
-        contentController.add(self, name: "dycBridge")
         let js = """
         (function() {
           function apply(hide) {
@@ -105,6 +104,7 @@ final class CarPlayPlaybackContainer: UIView, WKNavigationDelegate, WKScriptMess
         hideVideoButton.accessibilityLabel = "隐藏画面"
 
         super.init(frame: frame)
+        contentController.add(self, name: "dycBridge")
         backgroundColor = .black
         isHidden = true
 
