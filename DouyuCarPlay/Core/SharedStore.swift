@@ -80,20 +80,6 @@ final class SharedStore: ObservableObject {
         decoder.dateDecodingStrategy = .iso8601
         encoder.dateEncodingStrategy = .iso8601
         load()
-        if favorites.isEmpty {
-            favorites = [FavoriteStreamer(
-                rid: DYCConstants.favoriteRoomRID,
-                displayName: DYCConstants.favoriteRoomDisplayName,
-                nickname: "玩机器丶Machine",
-                roomName: "小众宝藏结晶直播间 6657",
-                category: "CS2",
-                popularity: "",
-                coverURL: "",
-                isLive: true,
-                addedAt: Date()
-            )]
-            saveFavorites()
-        }
         syncFromAppGroup()
     }
 

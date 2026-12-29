@@ -178,7 +178,7 @@ enum DouyuAPI {
         }
 
         // Fetch room details for favorites (and cached follows when the list API failed),
-        // so manually added rooms such as 6657 still show live state and category.
+        // so manually added rooms still show live state and category.
         let rids = Set(store.favorites.map { $0.rid })
             .union(discovered == nil ? store.followed.map { $0.rid } : [])
         let snapshots = await withTaskGroup(of: RoomSnapshot?.self) { group in

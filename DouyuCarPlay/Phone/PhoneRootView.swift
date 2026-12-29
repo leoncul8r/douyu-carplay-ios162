@@ -165,13 +165,17 @@ struct PhoneRootView: View {
                 Text("账号")
             }
 
-            Section {
-                if store.favorites.isEmpty {
+            if store.favorites.isEmpty {
+                Section {
                     Text("暂无收藏，可从下方关注列表点星标，或按房间号添加")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
-                } else {
-                    ForEach(Array(store.favorites.enumerated()), id: \.element.rid) { index, fav in
+                } header: {
+                    favoritesSectionHeader
+                }
+            } else {
+                ForEach(Array(store.favorites.enumerated()), id: \.element.rid) { index, fav in
+                    Section {
                         favoriteRow(fav, index: index)
                             .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                                 Button(role: .destructive) {
@@ -181,25 +185,23 @@ struct PhoneRootView: View {
                                     Label("删除", systemImage: "trash")
                                 }
                             }
+                    } header: {
+                        if index == 0 { favoritesSectionHeader }
                     }
                 }
+            }
+
+            Section {
                 Button {
                     showAddRoom = true
                 } label: {
                     Label("按房间号添加收藏", systemImage: "plus.circle")
+                        .frame(maxWidth: .infinity, alignment: .center)
                 }
-            } header: {
-                HStack {
-                    Text("收藏直播间（仅开播的收藏主播显示在车机）")
-                    Spacer()
-                    if !store.favorites.isEmpty {
-                        Button(favoritesEditing ? "完成" : "编辑") {
-                            withAnimation { favoritesEditing.toggle() }
-                        }
-                        .font(.subheadline)
-                    }
-                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.blue)
             }
+            .listRowBackground(Color.clear)
 
             if !store.followed.isEmpty {
                 Section {
@@ -214,26 +216,36 @@ struct PhoneRootView: View {
         .listStyle(.insetGrouped)
     }
 
+    private var favoritesSectionHeader: some View {
+        HStack {
+            Text("收藏直播间（仅开播的收藏主播显示在车机）")
+            Spacer()
+            if !store.favorites.isEmpty {
+                Button(favoritesEditing ? "完成" : "编辑") {
+                    withAnimation { favoritesEditing.toggle() }
+                }
+                .font(.subheadline)
+            }
+        }
+    }
+
     private func favoriteRow(_ fav: FavoriteStreamer, index: Int) -> some View {
         let detail = [fav.category, fav.popularity.isEmpty ? "" : "\(fav.popularity)热度"]
             .filter { !$0.isEmpty }.joined(separator: " · ")
         let isReplay = store.isReplay(fav.rid)
         let statusPrefix = isReplay ? "录播" : "在播"
-        return VStack(alignment: .leading, spacing: 6) {
+        let statusText = fav.isLive ? (detail.isEmpty ? statusPrefix : "\(statusPrefix) · \(detail)") : "未开播"
+        let statusColor = fav.isLive ? (isReplay ? Color.orange : Color.green) : Color.secondary
+        let name = fav.displayName.isEmpty ? (fav.nickname.isEmpty ? fav.rid : fav.nickname) : fav.displayName
+
+        let card = VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
-                Text(fav.displayName.isEmpty ? (fav.nickname.isEmpty ? fav.rid : fav.nickname) : fav.displayName)
+                Text(name)
                     .font(.headline)
                     .foregroundStyle(.primary)
                     .lineLimit(1)
 
-                if !favoritesEditing {
-                    Text(fav.isLive ? (detail.isEmpty ? statusPrefix : "\(statusPrefix) · \(detail)") : "未开播")
-                        .font(.caption)
-                        .foregroundStyle(fav.isLive ? (isReplay ? Color.orange : Color.green) : Color.secondary)
-                        .lineLimit(1)
-                }
-
-                Spacer(minLength: 4)
+                Spacer(minLength: 8)
 
                 if favoritesEditing {
                     HStack(spacing: 4) {
@@ -251,25 +263,38 @@ struct PhoneRootView: View {
                             if store.favorites.isEmpty { favoritesEditing = false }
                         }
                     }
+                } else {
+                    Text("点击进行\n车机播放")
+                        .font(.caption2)
+                        .foregroundStyle(.blue)
+                        .multilineTextAlignment(.center)
+                        .fixedSize()
                 }
             }
 
-            Button {
-                sendToCarPlay(rid: fav.rid, name: fav.displayName)
-            } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "tv.and.mediabox")
-                        .font(.subheadline.weight(.semibold))
-                    Text("车机播放")
-                        .font(.subheadline.weight(.semibold))
-                }
-                .frame(maxWidth: .infinity, minHeight: 28.5)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.borderedProminent)
-            .clipShape(RoundedRectangle(cornerRadius: 9))
+            Text(statusText)
+                .font(.caption)
+                .foregroundStyle(statusColor)
+                .lineLimit(1)
         }
-        .padding(.vertical, 4)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+
+        return AnyView(
+            Group {
+                if favoritesEditing {
+                    card
+                } else {
+                    Button {
+                        sendToCarPlay(rid: fav.rid, name: fav.displayName)
+                    } label: {
+                        card
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16))
+        )
     }
 
     private func favoriteEditButton(
@@ -482,10 +507,10 @@ struct PhoneRootView: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("输入斗鱼房间号，例如 6979222", text: $addedRID)
+                    TextField("输入斗鱼房间号", text: $addedRID)
                         .keyboardType(.numberPad)
                 } footer: {
-                    Text("添加后出现在车机收藏中，可在「车机收藏」点「编辑」改名、排序或删除。")
+                    Text("添加后出现在车机收藏中，可在「收藏直播间」点「编辑」改名、排序或删除。")
                 }
                 Button("添加并刷新") {
                     let rid = addedRID.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -516,7 +541,7 @@ struct PhoneRootView: View {
                 } header: {
                     Text("房间 \(fav.rid)")
                 } footer: {
-                    Text("仅用于车机列表显示，可改成好记的名字，例如「6657」。")
+                    Text("仅用于车机列表显示，可改成好记的名字。")
                 }
                 if !fav.nickname.isEmpty {
                     Section {
