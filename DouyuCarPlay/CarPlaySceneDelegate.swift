@@ -101,7 +101,9 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         let liveFavorites = store.favorites.filter { $0.isLive }
         let items: [CPListItem] = liveFavorites.map { fav in
             let detail = [fav.category, fav.popularity].filter { !$0.isEmpty }.joined(separator: " · ")
-            let item = CPListItem(text: fav.displayName, detailText: detail.isEmpty ? "直播中" : detail)
+            let isReplay = store.isReplay(fav.rid)
+            let status = isReplay ? "轮播中" : "直播中"
+            let item = CPListItem(text: fav.displayName, detailText: detail.isEmpty ? status : "\(status) · \(detail)")
             item.handler = { [weak self] _, completion in
                 self?.play(rid: fav.rid, displayName: fav.displayName)
                 completion()
@@ -110,7 +112,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         }
         let rows = items.isEmpty ? [emptyItem()] : items
         let template = CPListTemplate(
-            title: "收藏在播 · \(liveFavorites.count) 位在播",
+            title: "收藏在播 · \(liveFavorites.count) 个",
             sections: [CPListSection(items: rows)]
         )
         interfaceController.setRootTemplate(template, animated: false) { _, _ in }

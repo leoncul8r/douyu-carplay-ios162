@@ -8,6 +8,22 @@ struct RoomSnapshot {
     let popularity: String
     let coverURL: String
     let isLive: Bool
+    let isReplay: Bool
+}
+
+/// Room status from the PC betard JSON. `videoLoop == 1` is the "轮播"
+/// badge shown in Douyu's follow list, i.e. a looping replay rather than
+/// a real live broadcast.
+struct BetardInfo {
+    let showStatus: Int
+    let videoLoop: Int
+    let nickname: String
+    let roomName: String
+    let category: String
+    let coverURL: String
+
+    var isLive: Bool { showStatus == 1 }
+    var isReplay: Bool { showStatus == 1 && videoLoop == 1 }
 }
 
 /// Reads Douyu data from the logged-in mobile H5 endpoints and room pages.
@@ -47,7 +63,33 @@ enum DouyuAPI {
             category: unescape(category),
             popularity: unescape(popularity),
             coverURL: unescape(coverURL).replacingOccurrences(of: "\\/", with: "/"),
-            isLive: isLive
+            isLive: isLive,
+            isReplay: false
+        )
+    }
+
+    /// Lightweight PC room status JSON used to detect "轮播" (looping replay).
+    static func fetchBetardInfo(rid: String) async -> BetardInfo? {
+        guard let url = URL(string: "https://www.douyu.com/betard/\(rid)") else { return nil }
+        var request = URLRequest(url: url)
+        request.setValue("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36", forHTTPHeaderField: "User-Agent")
+        request.setValue("https://www.douyu.com/\(rid)", forHTTPHeaderField: "Referer")
+        guard let (data, _) = try? await URLSession.shared.data(for: request),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let room = json["room"] as? [String: Any],
+              room["show_status"] != nil || room["videoLoop"] != nil else {
+            return nil
+        }
+        let showStatus = intValue(in: room, keys: ["show_status", "status"]) ?? 0
+        let videoLoop = intValue(in: room, keys: ["videoLoop", "video_loop"]) ?? 0
+        let cover = stringValue(in: room, keys: ["room_src", "rs1", "room_pic"])
+        return BetardInfo(
+            showStatus: showStatus,
+            videoLoop: videoLoop,
+            nickname: stringValue(in: room, keys: ["nickname", "owner_name"]),
+            roomName: stringValue(in: room, keys: ["room_name"]),
+            category: stringValue(in: room, keys: ["second_lvl_name", "cate2Name"]),
+            coverURL: cover.hasPrefix("http") ? cover : ""
         )
     }
 
@@ -151,26 +193,76 @@ enum DouyuAPI {
         }
         let snapshotMap = Dictionary(uniqueKeysWithValues: snapshots.map { ($0.rid, $0) })
 
+        // Betard status JSON tells us whether a "live" room is actually a 轮播 replay.
+        let betardRIDs = Array(Set(discovered?.map { $0.rid } ?? []).union(rids).prefix(120))
+        let betardInfos = await withTaskGroup(of: (String, BetardInfo)?.self) { group in
+            for rid in betardRIDs {
+                group.addTask {
+                    guard let info = await fetchBetardInfo(rid: rid) else { return nil }
+                    return (rid, info)
+                }
+            }
+            var result: [String: BetardInfo] = [:]
+            for await entry in group {
+                if let (rid, info) = entry { result[rid] = info }
+            }
+            return result
+        }
+
+        var replayRIDs: Set<String> = []
+        for (rid, info) in betardInfos where info.isReplay {
+            replayRIDs.insert(rid)
+        }
         if let discovered {
-            // Enrich followed items that had no category/popularity in the follow API.
+            for item in discovered where item.isReplay { replayRIDs.insert(item.rid) }
+        }
+        store.setReplayRIDs(replayRIDs)
+
+        if let discovered {
             for index in store.followed.indices {
-                guard let snap = snapshotMap[store.followed[index].rid] else { continue }
+                let rid = store.followed[index].rid
                 let item = store.followed[index]
-                if item.category.isEmpty && !snap.category.isEmpty { store.followed[index].category = snap.category }
-                if item.popularity.isEmpty && !snap.popularity.isEmpty { store.followed[index].popularity = snap.popularity }
+                let betard = betardInfos[rid]
+                let snap = snapshotMap[rid]
+                if let betard {
+                    store.followed[index].isLive = betard.isLive
+                }
+                if item.category.isEmpty {
+                    if let betard, !betard.category.isEmpty { store.followed[index].category = betard.category }
+                    else if let snap, !snap.category.isEmpty { store.followed[index].category = snap.category }
+                }
+                if item.popularity.isEmpty, let snap, !snap.popularity.isEmpty {
+                    store.followed[index].popularity = snap.popularity
+                }
+                if item.nickname.isEmpty, let betard, !betard.nickname.isEmpty {
+                    store.followed[index].nickname = betard.nickname
+                }
+                if item.roomName.isEmpty, let betard, !betard.roomName.isEmpty {
+                    store.followed[index].roomName = betard.roomName
+                }
             }
             store.saveFollowed()
         }
 
         for index in store.favorites.indices {
-            guard let snap = snapshotMap[store.favorites[index].rid] else { continue }
+            let rid = store.favorites[index].rid
+            let betard = betardInfos[rid]
+            let snap = snapshotMap[rid]
             var fav = store.favorites[index]
-            if !snap.nickname.isEmpty { fav.nickname = snap.nickname }
-            if !snap.roomName.isEmpty { fav.roomName = snap.roomName }
-            if !snap.category.isEmpty { fav.category = snap.category }
-            if !snap.popularity.isEmpty { fav.popularity = snap.popularity }
-            if !snap.coverURL.isEmpty { fav.coverURL = snap.coverURL }
-            fav.isLive = snap.isLive
+            if let snap, !snap.nickname.isEmpty { fav.nickname = snap.nickname }
+            if let betard, !betard.nickname.isEmpty { fav.nickname = betard.nickname }
+            if let betard, !betard.roomName.isEmpty { fav.roomName = betard.roomName }
+            else if let snap, !snap.roomName.isEmpty { fav.roomName = snap.roomName }
+            if let betard, !betard.category.isEmpty { fav.category = betard.category }
+            else if let snap, !snap.category.isEmpty { fav.category = snap.category }
+            if let snap, !snap.popularity.isEmpty { fav.popularity = snap.popularity }
+            if let betard, !betard.coverURL.isEmpty { fav.coverURL = betard.coverURL }
+            else if let snap, !snap.coverURL.isEmpty { fav.coverURL = snap.coverURL }
+            if let betard {
+                fav.isLive = betard.isLive
+            } else if let snap {
+                fav.isLive = snap.isLive
+            }
             store.favorites[index] = fav
         }
         store.applyFollowedMetadata()
@@ -272,6 +364,7 @@ enum DouyuAPI {
             isLive = false
         }
         guard !nickname.isEmpty || !roomName.isEmpty || isLive else { return nil }
+        let videoLoop = intValue(in: dict, keys: ["videoLoop", "video_loop"]) ?? 0
         return RoomSnapshot(
             rid: rid,
             nickname: unescape(nickname),
@@ -279,8 +372,19 @@ enum DouyuAPI {
             category: unescape(category),
             popularity: unescape(popularity),
             coverURL: unescape(coverURL),
-            isLive: isLive
+            isLive: isLive,
+            isReplay: isLive && videoLoop == 1
         )
+    }
+
+    private static func intValue(in dict: [String: Any], keys: [String]) -> Int? {
+        for key in keys {
+            if let value = dict[key] {
+                if let number = value as? NSNumber { return number.intValue }
+                if let string = value as? String { return Int(string) }
+            }
+        }
+        return nil
     }
 
     private static func stringValue(in dict: [String: Any], keys: [String]) -> String {

@@ -17,7 +17,7 @@ struct PhoneRootView: View {
 
     private enum PhoneTab: String, CaseIterable {
         case follow = "关注"
-        case content = "直播"
+        case content = "正在直播"
         case settings = "设置"
     }
 
@@ -35,7 +35,7 @@ struct PhoneRootView: View {
                         .tabItem { Label("关注", systemImage: "person.2") }
                         .tag(PhoneTab.follow)
                     contentPage
-                        .tabItem { Label("直播", systemImage: "play.square") }
+                        .tabItem { Label("正在直播", systemImage: "play.square") }
                         .tag(PhoneTab.content)
                     settingsPage
                         .tabItem { Label("设置", systemImage: "gearshape") }
@@ -190,7 +190,7 @@ struct PhoneRootView: View {
                 }
             } header: {
                 HStack {
-                    Text("车机收藏（仅开播的收藏主播显示在车机）")
+                    Text("收藏直播间（仅开播的收藏主播显示在车机）")
                     Spacer()
                     if !store.favorites.isEmpty {
                         Button(favoritesEditing ? "完成" : "编辑") {
@@ -216,34 +216,19 @@ struct PhoneRootView: View {
 
     private func favoriteRow(_ fav: FavoriteStreamer, index: Int) -> some View {
         let detail = [fav.category, fav.popularity].filter { !$0.isEmpty }.joined(separator: " · ")
-        return VStack(alignment: .leading, spacing: 8) {
+        let isReplay = store.isReplay(fav.rid)
+        let statusPrefix = isReplay ? "录播" : "在播"
+        return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
-                if favoritesEditing {
-                    Text(fav.displayName.isEmpty ? (fav.nickname.isEmpty ? fav.rid : fav.nickname) : fav.displayName)
-                        .font(.headline)
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                } else {
-                    Button {
-                        openEditFavorite(fav)
-                    } label: {
-                        HStack(spacing: 5) {
-                            Text(fav.displayName.isEmpty ? (fav.nickname.isEmpty ? fav.rid : fav.nickname) : fav.displayName)
-                                .font(.headline)
-                                .foregroundStyle(.primary)
-                                .lineLimit(1)
-                            Image(systemName: "pencil")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    .buttonStyle(.plain)
-                }
+                Text(fav.displayName.isEmpty ? (fav.nickname.isEmpty ? fav.rid : fav.nickname) : fav.displayName)
+                    .font(.headline)
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
 
                 if !favoritesEditing {
-                    Text(fav.isLive ? (detail.isEmpty ? "在播" : "在播 · \(detail)") : "未开播")
+                    Text(fav.isLive ? (detail.isEmpty ? statusPrefix : "\(statusPrefix) · \(detail)") : "未开播")
                         .font(.caption)
-                        .foregroundStyle(fav.isLive ? Color.green : Color.secondary)
+                        .foregroundStyle(fav.isLive ? (isReplay ? Color.orange : Color.green) : Color.secondary)
                         .lineLimit(1)
                 }
 
@@ -277,11 +262,11 @@ struct PhoneRootView: View {
                     Text("车机播放")
                         .font(.subheadline.weight(.semibold))
                 }
-                .frame(maxWidth: .infinity, minHeight: 38)
+                .frame(maxWidth: .infinity, minHeight: 28.5)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.borderedProminent)
-            .clipShape(RoundedRectangle(cornerRadius: 10))
+            .clipShape(RoundedRectangle(cornerRadius: 9))
         }
         .padding(.vertical, 4)
     }
@@ -308,6 +293,7 @@ struct PhoneRootView: View {
 
     private func streamerRow(_ streamer: FollowedStreamer) -> some View {
         let isFav = store.isFavorite(streamer.rid)
+        let isReplay = store.isReplay(streamer.rid)
         let detail = [streamer.category, streamer.popularity].filter { !$0.isEmpty }.joined(separator: " · ")
         return HStack(spacing: 10) {
             Button {
@@ -319,15 +305,15 @@ struct PhoneRootView: View {
                             Text(streamer.nickname)
                                 .font(.subheadline.weight(.medium))
                             if streamer.isLive {
-                                Text("在播")
+                                Text(isReplay ? "轮播" : "在播")
                                     .font(.caption2)
                                     .padding(.horizontal, 5)
                                     .padding(.vertical, 1)
-                                    .background(Color.green.opacity(0.18), in: Capsule())
-                                    .foregroundStyle(.green)
+                                    .background((isReplay ? Color.orange : Color.green).opacity(0.18), in: Capsule())
+                                    .foregroundStyle(isReplay ? Color.orange : Color.green)
                             }
                         }
-                        Text(streamer.isLive ? (detail.isEmpty ? "在播" : detail) : "未开播")
+                        Text(streamer.isLive ? (detail.isEmpty ? (isReplay ? "轮播" : "在播") : detail) : "未开播")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
@@ -364,9 +350,9 @@ struct PhoneRootView: View {
             List {
                 switch contentTab {
                 case .live:
-                    let live = store.followed.filter { $0.isLive }
+                    let live = store.followed.filter { $0.isLive && !store.isReplay($0.rid) }
                     if live.isEmpty {
-                        Text("关注的主播暂无在播")
+                        Text("关注的主播暂无在播（轮播已归入录播）")
                             .foregroundStyle(.secondary)
                     } else {
                         ForEach(live) { streamer in
@@ -374,23 +360,63 @@ struct PhoneRootView: View {
                         }
                     }
                 case .replay:
-                    if store.recordings.isEmpty {
-                        Text("暂无已关注主播的录播")
-                            .foregroundStyle(.secondary)
-                    } else {
-                        ForEach(store.recordings) { item in
-                            Button {
-                                sendToCarPlay(rid: item.rid, name: item.title)
-                            } label: {
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(item.title).font(.subheadline)
-                                    Text("房间 \(item.rid)")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
+                    let looping = store.followed.filter { $0.isLive && store.isReplay($0.rid) }
+                    if !looping.isEmpty {
+                        Section {
+                            ForEach(looping) { streamer in
+                                Button {
+                                    sendToCarPlay(
+                                        rid: streamer.rid,
+                                        name: store.isFavorite(streamer.rid) ? favoriteName(for: streamer.rid) : streamer.nickname
+                                    )
+                                } label: {
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        HStack(spacing: 6) {
+                                            Text(streamer.nickname)
+                                                .font(.subheadline.weight(.medium))
+                                            Text("轮播")
+                                                .font(.caption2)
+                                                .padding(.horizontal, 5)
+                                                .padding(.vertical, 1)
+                                                .background(Color.orange.opacity(0.18), in: Capsule())
+                                                .foregroundStyle(.orange)
+                                        }
+                                        Text([streamer.category, streamer.popularity].filter { !$0.isEmpty }.joined(separator: " · "))
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(1)
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
                                 }
-                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .buttonStyle(.plain)
                             }
-                            .buttonStyle(.plain)
+                        } header: {
+                            Text("关注主播轮播（录播）")
+                        }
+                    }
+                    if store.recordings.isEmpty {
+                        if looping.isEmpty {
+                            Text("暂无已关注主播的录播")
+                                .foregroundStyle(.secondary)
+                        }
+                    } else {
+                        Section {
+                            ForEach(store.recordings) { item in
+                                Button {
+                                    sendToCarPlay(rid: item.rid, name: item.title)
+                                } label: {
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(item.title).font(.subheadline)
+                                        Text("房间 \(item.rid)")
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        } header: {
+                            Text("主播视频")
                         }
                     }
                 }

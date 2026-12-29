@@ -60,6 +60,7 @@ final class SharedStore: ObservableObject {
     @Published var followed: [FollowedStreamer] = []
     @Published var favorites: [FavoriteStreamer] = []
     @Published var recordings: [RecordingItem] = []
+    @Published var replayRIDs: Set<String> = []
     @Published var showVideoByDefault: Bool = false
     @Published var carPlayConnected: Bool = false
     @Published var lastSyncMessage: String = ""
@@ -68,6 +69,7 @@ final class SharedStore: ObservableObject {
         static let followed = "dyc.followed"
         static let favorites = "dyc.favorites"
         static let recordings = "dyc.recordings"
+        static let replayRIDs = "dyc.replayRIDs"
         static let showVideoByDefault = "dyc.showVideoByDefault"
         static let pendingCommand = "dyc.pendingCommand"
         static let reloadNonce = "dyc.reloadNonce"
@@ -108,6 +110,9 @@ final class SharedStore: ObservableObject {
            let items = try? decoder.decode([RecordingItem].self, from: data) {
             recordings = items
         }
+        if let rids = defaults.array(forKey: Key.replayRIDs) as? [String] {
+            replayRIDs = Set(rids)
+        }
         showVideoByDefault = defaults.bool(forKey: Key.showVideoByDefault)
     }
 
@@ -123,6 +128,9 @@ final class SharedStore: ObservableObject {
         if let data = defaults.data(forKey: Key.recordings),
            let items = try? decoder.decode([RecordingItem].self, from: data) {
             recordings = items
+        }
+        if let rids = defaults.array(forKey: Key.replayRIDs) as? [String] {
+            replayRIDs = Set(rids)
         }
         let newValue = defaults.bool(forKey: Key.showVideoByDefault)
         if newValue != showVideoByDefault {
@@ -148,6 +156,17 @@ final class SharedStore: ObservableObject {
         if let data = try? encoder.encode(recordings) {
             defaults.set(data, forKey: Key.recordings)
         }
+        NotificationCenter.default.post(name: .dycDataChanged, object: nil)
+    }
+
+    func isReplay(_ rid: String) -> Bool {
+        replayRIDs.contains(rid)
+    }
+
+    func setReplayRIDs(_ rids: Set<String>) {
+        guard replayRIDs != rids else { return }
+        replayRIDs = rids
+        defaults.set(Array(rids).sorted(), forKey: Key.replayRIDs)
         NotificationCenter.default.post(name: .dycDataChanged, object: nil)
     }
 
