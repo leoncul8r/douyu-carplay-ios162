@@ -165,18 +165,17 @@ struct PhoneRootView: View {
                 Text("账号")
             }
 
-            if store.favorites.isEmpty {
-                Section {
+            Section {
+                if store.favorites.isEmpty {
                     Text("暂无收藏，可从下方关注列表点星标，或按房间号添加")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
-                } header: {
-                    favoritesSectionHeader
-                }
-            } else {
-                ForEach(Array(store.favorites.enumerated()), id: \.element.rid) { index, fav in
-                    Section {
+                        .padding(.vertical, 4)
+                        .listRowInsets(EdgeInsets(top: 10, leading: 20, bottom: 10, trailing: 20))
+                } else {
+                    ForEach(Array(store.favorites.enumerated()), id: \.element.rid) { index, fav in
                         favoriteRow(fav, index: index)
+                            .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
                             .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                                 Button(role: .destructive) {
                                     store.removeFavorite(rid: fav.rid)
@@ -185,13 +184,8 @@ struct PhoneRootView: View {
                                     Label("删除", systemImage: "trash")
                                 }
                             }
-                    } header: {
-                        if index == 0 { favoritesSectionHeader }
                     }
                 }
-            }
-
-            Section {
                 Button {
                     showAddRoom = true
                 } label: {
@@ -200,8 +194,12 @@ struct PhoneRootView: View {
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(.blue)
+                .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 10, trailing: 16))
+            } header: {
+                favoritesSectionHeader
             }
-            .listRowBackground(Color.clear)
+            .listRowBackground(Color(.systemGroupedBackground))
+            .listRowSeparator(.hidden)
 
             if !store.followed.isEmpty {
                 Section {
@@ -238,46 +236,47 @@ struct PhoneRootView: View {
         let statusColor = fav.isLive ? (isReplay ? Color.orange : Color.green) : Color.secondary
         let name = fav.displayName.isEmpty ? (fav.nickname.isEmpty ? fav.rid : fav.nickname) : fav.displayName
 
-        let card = VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
+        let card = HStack(alignment: .center, spacing: 10) {
+            VStack(alignment: .leading, spacing: 5) {
                 Text(name)
                     .font(.headline)
                     .foregroundStyle(.primary)
                     .lineLimit(1)
 
-                Spacer(minLength: 8)
-
-                if favoritesEditing {
-                    HStack(spacing: 4) {
-                        favoriteEditButton("pencil", disabled: false) {
-                            openEditFavorite(fav)
-                        }
-                        favoriteEditButton("chevron.up", disabled: index == 0) {
-                            store.moveFavorite(from: index, to: index - 1)
-                        }
-                        favoriteEditButton("chevron.down", disabled: index == store.favorites.count - 1) {
-                            store.moveFavorite(from: index, to: index + 1)
-                        }
-                        favoriteEditButton("trash", role: .destructive, disabled: false) {
-                            store.removeFavorite(rid: fav.rid)
-                            if store.favorites.isEmpty { favoritesEditing = false }
-                        }
-                    }
-                } else {
-                    Text("点击进行\n车机播放")
-                        .font(.caption2)
-                        .foregroundStyle(.blue)
-                        .multilineTextAlignment(.center)
-                        .fixedSize()
-                }
+                Text(statusText)
+                    .font(.caption)
+                    .foregroundStyle(statusColor)
+                    .lineLimit(1)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
 
-            Text(statusText)
-                .font(.caption)
-                .foregroundStyle(statusColor)
-                .lineLimit(1)
+            if favoritesEditing {
+                HStack(spacing: 4) {
+                    favoriteEditButton("pencil", disabled: false) {
+                        openEditFavorite(fav)
+                    }
+                    favoriteEditButton("chevron.up", disabled: index == 0) {
+                        store.moveFavorite(from: index, to: index - 1)
+                    }
+                    favoriteEditButton("chevron.down", disabled: index == store.favorites.count - 1) {
+                        store.moveFavorite(from: index, to: index + 1)
+                    }
+                    favoriteEditButton("trash", role: .destructive, disabled: false) {
+                        store.removeFavorite(rid: fav.rid)
+                        if store.favorites.isEmpty { favoritesEditing = false }
+                    }
+                }
+            } else {
+                Text("点击进行\n车机播放")
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(.blue)
+                    .multilineTextAlignment(.center)
+                    .fixedSize()
+            }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12))
         .contentShape(Rectangle())
 
         return AnyView(
@@ -293,7 +292,6 @@ struct PhoneRootView: View {
                     .buttonStyle(.plain)
                 }
             }
-            .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16))
         )
     }
 
