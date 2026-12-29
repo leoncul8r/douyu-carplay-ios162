@@ -7,7 +7,7 @@ on:
 
 jobs:
   build:
-    runs-on: macos-15-intel
+    runs-on: macos-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -15,8 +15,20 @@ jobs:
       - name: Show Xcode version
         run: xcodebuild -version
 
-      - name: Install ldid
-        run: brew install ldid
+      - name: Install ldid (prebuilt binary)
+        run: |
+          set -e
+          if [ "$(uname -m)" = "arm64" ]; then
+            ASSET="ldid_macosx_arm64"
+          else
+            ASSET="ldid_macosx_x86_64"
+          fi
+          URL="https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus8/${ASSET}"
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl -fsSL --retry 3 --max-time 120 "$URL" -o "$RUNNER_TEMP/bin/ldid"
+          chmod +x "$RUNNER_TEMP/bin/ldid"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/bin/ldid" -S 2>&1 || true
 
       - name: Build unsigned arm64 app
         run: |
