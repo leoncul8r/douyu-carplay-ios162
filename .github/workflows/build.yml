@@ -1,0 +1,49 @@
+name: Build Douyu CarPlay IPA (iOS 16.2+, TrollStore)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Install ldid
+        run: brew install ldid
+
+      - name: Build unsigned arm64 app
+        run: |
+          xcodebuild -project "DouyuCarPlay.xcodeproj" \
+            -scheme "DouyuCarPlay" \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$PWD/build" \
+            CODE_SIGN_STYLE=Manual \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Inject entitlements and pack IPA
+        run: |
+          set -e
+          mkdir -p Payload
+          cp -R "build/Build/Products/Release-iphoneos/DouyuCarPlay.app" Payload/
+          APP="Payload/DouyuCarPlay.app"
+          ldid -S"DouyuCarPlay/DouyuCarPlay.entitlements" "$APP/DouyuCarPlay"
+          rm -f DouyuCarPlay-TrollStore.ipa
+          zip -qr DouyuCarPlay-TrollStore.ipa Payload
+          ls -lh DouyuCarPlay-TrollStore.ipa
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: DouyuCarPlay-TrollStore
+          path: DouyuCarPlay-TrollStore.ipa
+          if-no-files-found: error

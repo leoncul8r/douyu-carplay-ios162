@@ -1,0 +1,140 @@
+import CarPlay
+import UIKit
+
+final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
+
+    private var window: CPWindow?
+    private var interfaceController: CPInterfaceController?
+    private var playbackContainer: CarPlayPlaybackContainer?
+    private var observers: [NSObjectProtocol] = []
+    private let store = SharedStore.shared
+
+    // MARK: - CarPlay scene lifecycle
+
+    func templateApplicationScene(
+        _ templateApplicationScene: CPTemplateApplicationScene,
+        didConnect interfaceController: CPInterfaceController
+    ) {
+        self.interfaceController = interfaceController
+    }
+
+    func templateApplicationScene(
+        _ templateApplicationScene: CPTemplateApplicationScene,
+        didConnect interfaceController: CPInterfaceController,
+        to window: CPWindow
+    ) {
+        self.interfaceController = interfaceController
+        self.window = window
+
+        window.windowLevel = .normal
+        let root = UIViewController()
+        root.view.backgroundColor = .black
+        window.rootViewController = root
+        window.makeKeyAndVisible()
+        window.isUserInteractionEnabled = true
+        window.isMultipleTouchEnabled = true
+
+        let container = CarPlayPlaybackContainer(frame: root.view.bounds)
+        container.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        root.view.addSubview(container)
+        playbackContainer = container
+
+        // Edge-swipe back to the list; no on-screen button is added.
+        let swipe = UISwipeGestureRecognizer(target: self, action: #selector(returnToList))
+        swipe.direction = .left
+        container.addGestureRecognizer(swipe)
+
+        store.setCarPlayConnected(true)
+        registerObservers()
+        reloadList()
+        if let pending = store.consumePendingCommand() {
+            play(rid: pending.rid, displayName: pending.displayName)
+        }
+    }
+
+    func templateApplicationScene(
+        _ templateApplicationScene: CPTemplateApplicationScene,
+        didDisconnect interfaceController: CPInterfaceController,
+        from window: CPWindow
+    ) {
+        unregisterObservers()
+        playbackContainer?.stopPlayback()
+        playbackContainer = nil
+        self.interfaceController = nil
+        self.window = nil
+        store.setCarPlayConnected(false)
+    }
+
+    // MARK: - Observers
+
+    private func registerObservers() {
+        unregisterObservers()
+        observers.append(NotificationCenter.default.addObserver(
+            forName: .dycPlayCommand, object: nil, queue: .main
+        ) { [weak self] notification in
+            guard let command = notification.object as? PlayCommand else { return }
+            self?.play(rid: command.rid, displayName: command.displayName)
+        })
+        observers.append(NotificationCenter.default.addObserver(
+            forName: .dycReloadList, object: nil, queue: .main
+        ) { [weak self] _ in
+            self?.reloadList()
+        })
+        observers.append(NotificationCenter.default.addObserver(
+            forName: .dycDataChanged, object: nil, queue: .main
+        ) { [weak self] _ in
+            self?.store.syncFromAppGroup()
+            self?.reloadList()
+        })
+    }
+
+    private func unregisterObservers() {
+        observers.forEach { NotificationCenter.default.removeObserver($0) }
+        observers.removeAll()
+    }
+
+    // MARK: - Templates
+
+    private func reloadList() {
+        guard let interfaceController else { return }
+        store.syncFromAppGroup()
+        let liveFavorites = store.favorites.filter { $0.isLive }
+        let items: [CPListItem] = liveFavorites.map { fav in
+            let detail = [fav.category, fav.popularity].filter { !$0.isEmpty }.joined(separator: " · ")
+            let item = CPListItem(text: fav.displayName, detailText: detail.isEmpty ? "直播中" : detail)
+            item.handler = { [weak self] _, completion in
+                self?.play(rid: fav.rid, displayName: fav.displayName)
+                completion()
+            }
+            return item
+        }
+        let rows = items.isEmpty ? [emptyItem()] : items
+        let template = CPListTemplate(
+            title: "收藏在播 · \(liveFavorites.count) 位在播",
+            sections: [CPListSection(items: rows)]
+        )
+        interfaceController.setRootTemplate(template, animated: false) { _, _ in }
+    }
+
+    private func emptyItem() -> CPListItem {
+        let item = CPListItem(text: "暂无在播收藏", detailText: "手机端收藏的主播开播后会显示在这里")
+        item.isEnabled = false
+        return item
+    }
+
+    // MARK: - Playback
+
+    private func play(rid: String, displayName: String) {
+        let name = displayName.isEmpty ? rid : displayName
+        playbackContainer?.play(
+            rid: rid,
+            displayName: name,
+            showVideoImmediately: store.showVideoByDefault
+        )
+    }
+
+    @objc private func returnToList() {
+        playbackContainer?.stopPlayback()
+        reloadList()
+    }
+}

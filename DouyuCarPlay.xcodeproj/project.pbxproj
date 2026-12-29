@@ -1,0 +1,296 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		DYC0000000000000000000020 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = DYC0000000000000000000010 /* AppDelegate.swift */; };
+		DYC0000000000000000000021 /* PhoneSceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = DYC0000000000000000000011 /* PhoneSceneDelegate.swift */; };
+		DYC0000000000000000000022 /* CarPlaySceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = DYC0000000000000000000012 /* CarPlaySceneDelegate.swift */; };
+		DYC0000000000000000000023 /* CarPlayBridge.m in Sources */ = {isa = PBXBuildFile; fileRef = DYC0000000000000000000013 /* CarPlayBridge.m */; };
+		DYC0000000000000000000024 /* Constants.swift in Sources */ = {isa = PBXBuildFile; fileRef = DYC0000000000000000000014 /* Constants.swift */; };
+		DYC0000000000000000000025 /* SharedStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = DYC0000000000000000000015 /* SharedStore.swift */; };
+		DYC0000000000000000000026 /* DouyuAuth.swift in Sources */ = {isa = PBXBuildFile; fileRef = DYC0000000000000000000016 /* DouyuAuth.swift */; };
+		DYC0000000000000000000027 /* DouyuAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = DYC0000000000000000000017 /* DouyuAPI.swift */; };
+		DYC0000000000000000000028 /* PhoneRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DYC0000000000000000000018 /* PhoneRootView.swift */; };
+		DYC0000000000000000000029 /* DouyuLoginWebView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DYC0000000000000000000019 /* DouyuLoginWebView.swift */; };
+		DYC000000000000000000002A /* CarPlayPlaybackContainer.swift in Sources */ = {isa = PBXBuildFile; fileRef = DYC000000000000000000001A /* CarPlayPlaybackContainer.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		DYC0000000000000000000010 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
+		DYC0000000000000000000011 /* PhoneSceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneSceneDelegate.swift; sourceTree = "<group>"; };
+		DYC0000000000000000000012 /* CarPlaySceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarPlaySceneDelegate.swift; sourceTree = "<group>"; };
+		DYC0000000000000000000013 /* CarPlayBridge.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = CarPlayBridge.m; sourceTree = "<group>"; };
+		DYC0000000000000000000014 /* Constants.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Constants.swift; sourceTree = "<group>"; };
+		DYC0000000000000000000015 /* SharedStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedStore.swift; sourceTree = "<group>"; };
+		DYC0000000000000000000016 /* DouyuAuth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DouyuAuth.swift; sourceTree = "<group>"; };
+		DYC0000000000000000000017 /* DouyuAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DouyuAPI.swift; sourceTree = "<group>"; };
+		DYC0000000000000000000018 /* PhoneRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneRootView.swift; sourceTree = "<group>"; };
+		DYC0000000000000000000019 /* DouyuLoginWebView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DouyuLoginWebView.swift; sourceTree = "<group>"; };
+		DYC000000000000000000001A /* CarPlayPlaybackContainer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarPlayPlaybackContainer.swift; sourceTree = "<group>"; };
+		DYC000000000000000000001B /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		DYC000000000000000000001C /* DouyuCarPlay.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = DouyuCarPlay.entitlements; sourceTree = "<group>"; };
+		DYC000000000000000000001D /* DouyuCarPlay-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "DouyuCarPlay-Bridging-Header.h"; sourceTree = "<group>"; };
+		DYC000000000000000000001E /* CarPlayPrivateDeclarations.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CarPlayPrivateDeclarations.h; sourceTree = "<group>"; };
+		DYC0000000000000000000040 /* DouyuCarPlay.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = DouyuCarPlay.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		DYC0000000000000000000050 /* Config.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config.xcconfig; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		DYC0000000000000000000006 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		DYC0000000000000000000002 = {
+			isa = PBXGroup;
+			children = (
+				DYC0000000000000000000030 /* DouyuCarPlay */,
+				DYC0000000000000000000003 /* Products */,
+				DYC0000000000000000000050 /* Config.xcconfig */,
+			);
+			sourceTree = "<group>";
+		};
+		DYC0000000000000000000003 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				DYC0000000000000000000040 /* DouyuCarPlay.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		DYC0000000000000000000030 /* DouyuCarPlay */ = {
+			isa = PBXGroup;
+			children = (
+				DYC0000000000000000000010 /* AppDelegate.swift */,
+				DYC0000000000000000000011 /* PhoneSceneDelegate.swift */,
+				DYC0000000000000000000012 /* CarPlaySceneDelegate.swift */,
+				DYC000000000000000000001B /* Info.plist */,
+				DYC000000000000000000001C /* DouyuCarPlay.entitlements */,
+				DYC000000000000000000001D /* DouyuCarPlay-Bridging-Header.h */,
+				DYC0000000000000000000031 /* Bridge */,
+				DYC0000000000000000000032 /* Core */,
+				DYC0000000000000000000033 /* Phone */,
+				DYC0000000000000000000034 /* CarPlay */,
+			);
+			path = DouyuCarPlay;
+			sourceTree = "<group>";
+		};
+		DYC0000000000000000000031 /* Bridge */ = {
+			isa = PBXGroup;
+			children = (
+				DYC0000000000000000000013 /* CarPlayBridge.m */,
+				DYC000000000000000000001E /* CarPlayPrivateDeclarations.h */,
+			);
+			path = Bridge;
+			sourceTree = "<group>";
+		};
+		DYC0000000000000000000032 /* Core */ = {
+			isa = PBXGroup;
+			children = (
+				DYC0000000000000000000014 /* Constants.swift */,
+				DYC0000000000000000000015 /* SharedStore.swift */,
+				DYC0000000000000000000016 /* DouyuAuth.swift */,
+				DYC0000000000000000000017 /* DouyuAPI.swift */,
+			);
+			path = Core;
+			sourceTree = "<group>";
+		};
+		DYC0000000000000000000033 /* Phone */ = {
+			isa = PBXGroup;
+			children = (
+				DYC0000000000000000000018 /* PhoneRootView.swift */,
+				DYC0000000000000000000019 /* DouyuLoginWebView.swift */,
+			);
+			path = Phone;
+			sourceTree = "<group>";
+		};
+		DYC0000000000000000000034 /* CarPlay */ = {
+			isa = PBXGroup;
+			children = (
+				DYC000000000000000000001A /* CarPlayPlaybackContainer.swift */,
+			);
+			path = CarPlay;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		DYC0000000000000000000004 /* DouyuCarPlay */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = DYC000000000000000000000B /* Build configuration list for PBXNativeTarget "DouyuCarPlay" */;
+			buildPhases = (
+				DYC0000000000000000000005 /* Sources */,
+				DYC0000000000000000000006 /* Frameworks */,
+				DYC0000000000000000000007 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = DouyuCarPlay;
+			productName = DouyuCarPlay;
+			productReference = DYC0000000000000000000040 /* DouyuCarPlay.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		DYC0000000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+			};
+			buildConfigurationList = DYC0000000000000000000008 /* Build configuration list for PBXProject "DouyuCarPlay" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+				"zh-Hans",
+			);
+			mainGroup = DYC0000000000000000000002;
+			productRefGroup = DYC0000000000000000000003 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				DYC0000000000000000000004 /* DouyuCarPlay */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		DYC0000000000000000000007 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		DYC0000000000000000000005 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				DYC0000000000000000000020 /* AppDelegate.swift in Sources */,
+				DYC0000000000000000000021 /* PhoneSceneDelegate.swift in Sources */,
+				DYC0000000000000000000022 /* CarPlaySceneDelegate.swift in Sources */,
+				DYC0000000000000000000023 /* CarPlayBridge.m in Sources */,
+				DYC0000000000000000000024 /* Constants.swift in Sources */,
+				DYC0000000000000000000025 /* SharedStore.swift in Sources */,
+				DYC0000000000000000000026 /* DouyuAuth.swift in Sources */,
+				DYC0000000000000000000027 /* DouyuAPI.swift in Sources */,
+				DYC0000000000000000000028 /* PhoneRootView.swift in Sources */,
+				DYC0000000000000000000029 /* DouyuLoginWebView.swift in Sources */,
+				DYC000000000000000000002A /* CarPlayPlaybackContainer.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		DYC0000000000000000000009 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = DYC0000000000000000000050 /* Config.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.2;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		DYC000000000000000000000A /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = DYC0000000000000000000050 /* Config.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.2;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		DYC000000000000000000000C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = DYC0000000000000000000050 /* Config.xcconfig */;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = "DouyuCarPlay/DouyuCarPlay.entitlements";
+				CODE_SIGN_STYLE = Manual;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = "DouyuCarPlay/Info.plist";
+				IPHONEOS_DEPLOYMENT_TARGET = 16.2;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_IDENTIFIER)";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_OBJC_BRIDGING_HEADER = "DouyuCarPlay/DouyuCarPlay-Bridging-Header.h";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		DYC000000000000000000000D /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = DYC0000000000000000000050 /* Config.xcconfig */;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = "DouyuCarPlay/DouyuCarPlay.entitlements";
+				CODE_SIGN_STYLE = Manual;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = "DouyuCarPlay/Info.plist";
+				IPHONEOS_DEPLOYMENT_TARGET = 16.2;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_IDENTIFIER)";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_OBJC_BRIDGING_HEADER = "DouyuCarPlay/DouyuCarPlay-Bridging-Header.h";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		DYC0000000000000000000008 /* Build configuration list for PBXProject "DouyuCarPlay" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				DYC0000000000000000000009 /* Debug */,
+				DYC000000000000000000000A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		DYC000000000000000000000B /* Build configuration list for PBXNativeTarget "DouyuCarPlay" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				DYC000000000000000000000C /* Debug */,
+				DYC000000000000000000000D /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = DYC0000000000000000000001 /* Project object */;
+}
