@@ -38,8 +38,11 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         container.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         root.view.addSubview(container)
         playbackContainer = container
+        container.onExitRequested = { [weak self] in
+            self?.returnToList()
+        }
 
-        // Edge-swipe back to the list; no on-screen button is added.
+        // Edge-swipe back to the list in addition to the on-screen exit buttons.
         let swipe = UISwipeGestureRecognizer(target: self, action: #selector(returnToList))
         swipe.direction = .left
         container.addGestureRecognizer(swipe)
@@ -62,6 +65,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         playbackContainer = nil
         self.interfaceController = nil
         self.window = nil
+        store.clearActivePlayback()
         store.setCarPlayConnected(false)
     }
 
@@ -74,6 +78,11 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         ) { [weak self] notification in
             guard let command = notification.object as? PlayCommand else { return }
             self?.play(rid: command.rid, displayName: command.displayName)
+        })
+        observers.append(NotificationCenter.default.addObserver(
+            forName: .dycStopPlayback, object: nil, queue: .main
+        ) { [weak self] _ in
+            self?.returnToList()
         })
         observers.append(NotificationCenter.default.addObserver(
             forName: .dycReloadList, object: nil, queue: .main
@@ -129,6 +138,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
 
     private func play(rid: String, displayName: String) {
         let name = displayName.isEmpty ? rid : displayName
+        store.markPlaybackStarted(PlayCommand(rid: rid, displayName: name, nonce: UUID()))
         playbackContainer?.play(
             rid: rid,
             displayName: name,
@@ -138,6 +148,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
 
     @objc private func returnToList() {
         playbackContainer?.stopPlayback()
+        store.clearActivePlayback()
         reloadList()
     }
 }

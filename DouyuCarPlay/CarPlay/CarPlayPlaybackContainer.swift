@@ -21,6 +21,11 @@ final class CarPlayPlaybackContainer: UIView, WKNavigationDelegate, WKScriptMess
     private let audioStatusLabel: UILabel
     private let audioTitleLabel: UILabel
     private let hideVideoButton: UIButton
+    private let exitVideoButton: UIButton
+    private let exitAudioButton: UIButton
+
+    /// Invoked when the user taps an exit button; the scene stops playback and shows the list.
+    var onExitRequested: (() -> Void)?
 
     override init(frame: CGRect) {
         let config = WKWebViewConfiguration()
@@ -96,12 +101,31 @@ final class CarPlayPlaybackContainer: UIView, WKNavigationDelegate, WKScriptMess
         audioStatusLabel.translatesAutoresizingMaskIntoConstraints = false
 
         hideVideoButton = UIButton(type: .system)
-        hideVideoButton.setImage(UIImage(systemName: "eye.slash.fill"), for: .normal)
+        hideVideoButton.setTitle("隐藏画面", for: .normal)
+        hideVideoButton.titleLabel?.font = .systemFont(ofSize: 13, weight: .semibold)
         hideVideoButton.tintColor = .white
-        hideVideoButton.backgroundColor = UIColor.black.withAlphaComponent(0.45)
+        hideVideoButton.backgroundColor = UIColor.black.withAlphaComponent(0.55)
         hideVideoButton.layer.cornerRadius = 8
         hideVideoButton.translatesAutoresizingMaskIntoConstraints = false
         hideVideoButton.accessibilityLabel = "隐藏画面"
+
+        exitVideoButton = UIButton(type: .system)
+        exitVideoButton.setTitle("退出播放", for: .normal)
+        exitVideoButton.titleLabel?.font = .systemFont(ofSize: 13, weight: .semibold)
+        exitVideoButton.tintColor = .white
+        exitVideoButton.backgroundColor = UIColor.black.withAlphaComponent(0.55)
+        exitVideoButton.layer.cornerRadius = 8
+        exitVideoButton.translatesAutoresizingMaskIntoConstraints = false
+        exitVideoButton.accessibilityLabel = "退出播放"
+
+        exitAudioButton = UIButton(type: .system)
+        exitAudioButton.setTitle("退出播放", for: .normal)
+        exitAudioButton.titleLabel?.font = .systemFont(ofSize: 16, weight: .semibold)
+        exitAudioButton.tintColor = .white
+        exitAudioButton.backgroundColor = UIColor.white.withAlphaComponent(0.16)
+        exitAudioButton.layer.cornerRadius = 10
+        exitAudioButton.translatesAutoresizingMaskIntoConstraints = false
+        exitAudioButton.accessibilityLabel = "退出播放"
 
         super.init(frame: frame)
         contentController.add(self, name: "dycBridge")
@@ -114,7 +138,9 @@ final class CarPlayPlaybackContainer: UIView, WKNavigationDelegate, WKScriptMess
         audioOverlay.addSubview(showVideoButton)
         audioOverlay.addSubview(audioTitleLabel)
         audioOverlay.addSubview(audioStatusLabel)
+        audioOverlay.addSubview(exitAudioButton)
         addSubview(hideVideoButton)
+        addSubview(exitVideoButton)
 
         webView.translatesAutoresizingMaskIntoConstraints = false
         audioOverlay.translatesAutoresizingMaskIntoConstraints = false
@@ -142,14 +168,27 @@ final class CarPlayPlaybackContainer: UIView, WKNavigationDelegate, WKScriptMess
             audioStatusLabel.leadingAnchor.constraint(equalTo: audioOverlay.leadingAnchor, constant: 24),
             audioStatusLabel.trailingAnchor.constraint(equalTo: audioOverlay.trailingAnchor, constant: -24),
 
-            hideVideoButton.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
-            hideVideoButton.centerYAnchor.constraint(equalTo: centerYAnchor),
-            hideVideoButton.widthAnchor.constraint(equalToConstant: 32),
-            hideVideoButton.heightAnchor.constraint(equalToConstant: 32)
+            exitAudioButton.centerXAnchor.constraint(equalTo: audioOverlay.centerXAnchor),
+            exitAudioButton.topAnchor.constraint(equalTo: audioStatusLabel.bottomAnchor, constant: 28),
+            exitAudioButton.widthAnchor.constraint(equalToConstant: 160),
+            exitAudioButton.heightAnchor.constraint(equalToConstant: 46),
+
+            // Offset past the CarPlay dashboard sidebar so the buttons stay tappable.
+            hideVideoButton.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 100),
+            hideVideoButton.topAnchor.constraint(equalTo: topAnchor, constant: 56),
+            hideVideoButton.widthAnchor.constraint(equalToConstant: 88),
+            hideVideoButton.heightAnchor.constraint(equalToConstant: 36),
+
+            exitVideoButton.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 100),
+            exitVideoButton.topAnchor.constraint(equalTo: hideVideoButton.bottomAnchor, constant: 8),
+            exitVideoButton.widthAnchor.constraint(equalToConstant: 88),
+            exitVideoButton.heightAnchor.constraint(equalToConstant: 36)
         ])
 
         showVideoButton.addTarget(self, action: #selector(revealVideo), for: .touchUpInside)
         hideVideoButton.addTarget(self, action: #selector(concealVideo), for: .touchUpInside)
+        exitVideoButton.addTarget(self, action: #selector(requestExit), for: .touchUpInside)
+        exitAudioButton.addTarget(self, action: #selector(requestExit), for: .touchUpInside)
     }
 
     required init?(coder: NSCoder) {
@@ -164,6 +203,7 @@ final class CarPlayPlaybackContainer: UIView, WKNavigationDelegate, WKScriptMess
         currentRID = rid
         currentDisplayName = displayName
         audioTitleLabel.text = displayName
+        audioStatusLabel.text = "仅音频播放中"
         isHidden = false
 
         Task { @MainActor in
@@ -180,6 +220,10 @@ final class CarPlayPlaybackContainer: UIView, WKNavigationDelegate, WKScriptMess
 
     @objc func concealVideo() {
         applyState(.audioOnly)
+    }
+
+    @objc private func requestExit() {
+        onExitRequested?()
     }
 
     /// Called when returning to the CarPlay list: pause and detach the overlay.
@@ -199,13 +243,16 @@ final class CarPlayPlaybackContainer: UIView, WKNavigationDelegate, WKScriptMess
         case .idle:
             audioOverlay.isHidden = true
             hideVideoButton.isHidden = true
+            exitVideoButton.isHidden = true
         case .audioOnly:
             audioOverlay.isHidden = false
             hideVideoButton.isHidden = true
+            exitVideoButton.isHidden = true
             applyVideoHidden(true)
         case .video:
             audioOverlay.isHidden = true
             hideVideoButton.isHidden = false
+            exitVideoButton.isHidden = false
             applyVideoHidden(false)
         }
     }

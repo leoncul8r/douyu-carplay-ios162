@@ -42,6 +42,8 @@ struct PlayCommand: Codable, Equatable {
 
 extension Notification.Name {
     static let dycPlayCommand = Notification.Name("dyc.play.command")
+    static let dycStopPlayback = Notification.Name("dyc.stop.playback")
+    static let dycPlaybackChanged = Notification.Name("dyc.playback.changed")
     static let dycReloadList = Notification.Name("dyc.reload.list")
     static let dycConnectionChanged = Notification.Name("dyc.connection.changed")
     static let dycDataChanged = Notification.Name("dyc.data.changed")
@@ -63,6 +65,8 @@ final class SharedStore: ObservableObject {
     @Published var replayRIDs: Set<String> = []
     @Published var showVideoByDefault: Bool = false
     @Published var carPlayConnected: Bool = false
+    @Published var pendingCommand: PlayCommand?
+    @Published var activePlayback: PlayCommand?
     @Published var lastSyncMessage: String = ""
 
     private enum Key {
@@ -72,6 +76,7 @@ final class SharedStore: ObservableObject {
         static let replayRIDs = "dyc.replayRIDs"
         static let showVideoByDefault = "dyc.showVideoByDefault"
         static let pendingCommand = "dyc.pendingCommand"
+        static let activePlayback = "dyc.activePlayback"
         static let reloadNonce = "dyc.reloadNonce"
     }
 
@@ -100,6 +105,13 @@ final class SharedStore: ObservableObject {
             replayRIDs = Set(rids)
         }
         showVideoByDefault = defaults.bool(forKey: Key.showVideoByDefault)
+        pendingCommand = decodeCommand(forKey: Key.pendingCommand)
+        activePlayback = decodeCommand(forKey: Key.activePlayback)
+    }
+
+    private func decodeCommand(forKey key: String) -> PlayCommand? {
+        guard let data = defaults.data(forKey: key) else { return nil }
+        return try? decoder.decode(PlayCommand.self, from: data)
     }
 
     func syncFromAppGroup() {
@@ -122,6 +134,10 @@ final class SharedStore: ObservableObject {
         if newValue != showVideoByDefault {
             showVideoByDefault = newValue
         }
+        let newPending = decodeCommand(forKey: Key.pendingCommand)
+        if newPending != pendingCommand { pendingCommand = newPending }
+        let newActive = decodeCommand(forKey: Key.activePlayback)
+        if newActive != activePlayback { activePlayback = newActive }
     }
 
     func saveFollowed() {
@@ -251,17 +267,46 @@ final class SharedStore: ObservableObject {
 
     func sendPlayCommand(rid: String, displayName: String) {
         let command = PlayCommand(rid: rid, displayName: displayName, nonce: UUID())
+        pendingCommand = command
         if let data = try? encoder.encode(command) {
             defaults.set(data, forKey: Key.pendingCommand)
         }
+        NotificationCenter.default.post(name: .dycPlaybackChanged, object: nil)
         NotificationCenter.default.post(name: .dycPlayCommand, object: command)
     }
 
     func consumePendingCommand() -> PlayCommand? {
-        guard let data = defaults.data(forKey: Key.pendingCommand),
-              let command = try? decoder.decode(PlayCommand.self, from: data) else { return nil }
+        guard let command = decodeCommand(forKey: Key.pendingCommand) else { return nil }
         defaults.removeObject(forKey: Key.pendingCommand)
+        if pendingCommand == command { pendingCommand = nil }
+        NotificationCenter.default.post(name: .dycPlaybackChanged, object: nil)
         return command
+    }
+
+    func markPlaybackStarted(_ command: PlayCommand) {
+        defaults.removeObject(forKey: Key.pendingCommand)
+        pendingCommand = nil
+        activePlayback = command
+        if let data = try? encoder.encode(command) {
+            defaults.set(data, forKey: Key.activePlayback)
+        }
+        NotificationCenter.default.post(name: .dycPlaybackChanged, object: nil)
+    }
+
+    func clearActivePlayback() {
+        defaults.removeObject(forKey: Key.activePlayback)
+        activePlayback = nil
+        NotificationCenter.default.post(name: .dycPlaybackChanged, object: nil)
+    }
+
+    /// Cancel a queued command or stop the current CarPlay playback.
+    func cancelPlayback() {
+        defaults.removeObject(forKey: Key.pendingCommand)
+        defaults.removeObject(forKey: Key.activePlayback)
+        pendingCommand = nil
+        activePlayback = nil
+        NotificationCenter.default.post(name: .dycPlaybackChanged, object: nil)
+        NotificationCenter.default.post(name: .dycStopPlayback, object: nil)
     }
 
     func requestCarPlayReload() {
