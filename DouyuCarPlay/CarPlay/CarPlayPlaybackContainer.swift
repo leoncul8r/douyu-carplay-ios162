@@ -26,6 +26,8 @@ final class CarPlayPlaybackContainer: UIView, WKNavigationDelegate, WKScriptMess
 
     /// Invoked when the user taps an exit button; the scene stops playback and shows the list.
     var onExitRequested: (() -> Void)?
+    /// Lets the scene enable touch on the overlay root only while playback is active.
+    var onVisibilityChanged: ((Bool) -> Void)?
 
     override init(frame: CGRect) {
         let config = WKWebViewConfiguration()
@@ -35,32 +37,69 @@ final class CarPlayPlaybackContainer: UIView, WKNavigationDelegate, WKScriptMess
         let contentController = WKUserContentController()
         let js = """
         (function() {
+          var style = document.getElementById('dyc-video-visibility');
+          if (!style) {
+            style = document.createElement('style');
+            style.id = 'dyc-video-visibility';
+            style.textContent = 'html, body { width: 100vw !important; height: 100vh !important; margin: 0 !important; padding: 0 !important; overflow: hidden !important; background: #000 !important; }';
+            (document.head || document.documentElement).appendChild(style);
+          }
           function apply(hide) {
-            var style = document.getElementById('dyc-video-visibility');
-            if (!style) {
-              style = document.createElement('style');
-              style.id = 'dyc-video-visibility';
-              document.head.appendChild(style);
-            }
-            // Keep the <video> element alive and tiny instead of display:none,
-            // so iOS WKWebView continues outputting audio in audio-only mode.
-            style.textContent = hide
-              ? 'video { position: fixed !important; left: -9999px !important; top: 0 !important; width: 1px !important; height: 1px !important; opacity: 0.01 !important; } html, body { background: #000 !important; }'
-              : '';
             var videos = document.querySelectorAll('video');
             for (var i = 0; i < videos.length; i++) {
-              videos[i].setAttribute('playsinline', '');
-              if (!hide && videos[i].paused && window.__dycShouldAutoPlay) {
-                videos[i].play().catch(function() {});
+              var v = videos[i];
+              v.setAttribute('playsinline', '');
+              v.setAttribute('webkit-playsinline', '');
+              v.setAttribute('x5-playsinline', '');
+              v.style.setProperty('position', 'fixed', 'important');
+              v.style.setProperty('top', '0', 'important');
+              if (hide) {
+                // Keep the <video> alive and tiny instead of display:none,
+                // so WKWebView continues outputting audio in audio-only mode.
+                v.style.setProperty('left', '-9999px', 'important');
+                v.style.setProperty('right', 'auto', 'important');
+                v.style.setProperty('bottom', 'auto', 'important');
+                v.style.setProperty('width', '1px', 'important');
+                v.style.setProperty('height', '1px', 'important');
+                v.style.setProperty('opacity', '0.01', 'important');
+                v.style.setProperty('z-index', '0', 'important');
+              } else {
+                v.style.setProperty('left', '0', 'important');
+                v.style.setProperty('right', '0', 'important');
+                v.style.setProperty('bottom', '0', 'important');
+                v.style.setProperty('width', '100vw', 'important');
+                v.style.setProperty('height', '100vh', 'important');
+                v.style.setProperty('min-width', '100vw', 'important');
+                v.style.setProperty('min-height', '100vh', 'important');
+                v.style.setProperty('opacity', '1', 'important');
+                v.style.setProperty('object-fit', 'contain', 'important');
+                v.style.setProperty('object-position', 'center center', 'important');
+                v.style.setProperty('background', '#000', 'important');
+                v.style.setProperty('z-index', '2147483647', 'important');
+                if (v.paused && window.__dycShouldAutoPlay) {
+                  v.play().catch(function() {});
+                }
               }
             }
+            window.dispatchEvent(new Event('resize'));
           }
           window.dycSetVideoHidden = apply;
           apply(window.__dycVideoHidden === true);
           if (!window.__dycObserverInstalled) {
             window.__dycObserverInstalled = true;
-            new MutationObserver(function() {
-              if (window.__dycVideoHidden === true) apply(true);
+            new MutationObserver(function(mutations) {
+              var hasVideo = false;
+              for (var i = 0; i < mutations.length && !hasVideo; i++) {
+                var nodes = mutations[i].addedNodes;
+                for (var j = 0; j < nodes.length; j++) {
+                  var n = nodes[j];
+                  if (n.tagName === 'VIDEO' || (n.querySelectorAll && n.querySelectorAll('video').length)) {
+                    hasVideo = true;
+                    break;
+                  }
+                }
+              }
+              if (hasVideo) apply(window.__dycVideoHidden === true);
             }).observe(document.documentElement, { childList: true, subtree: true });
           }
           window.webkit && window.webkit.messageHandlers.dycBridge &&
@@ -101,20 +140,24 @@ final class CarPlayPlaybackContainer: UIView, WKNavigationDelegate, WKScriptMess
         audioStatusLabel.translatesAutoresizingMaskIntoConstraints = false
 
         hideVideoButton = UIButton(type: .system)
-        hideVideoButton.setTitle("隐藏画面", for: .normal)
-        hideVideoButton.titleLabel?.font = .systemFont(ofSize: 13, weight: .semibold)
+        hideVideoButton.setTitle("隐\n藏\n画\n面", for: .normal)
+        hideVideoButton.titleLabel?.numberOfLines = 0
+        hideVideoButton.titleLabel?.textAlignment = .center
+        hideVideoButton.titleLabel?.font = .systemFont(ofSize: 15, weight: .semibold)
         hideVideoButton.tintColor = .white
-        hideVideoButton.backgroundColor = UIColor.black.withAlphaComponent(0.55)
-        hideVideoButton.layer.cornerRadius = 8
+        hideVideoButton.backgroundColor = UIColor.black.withAlphaComponent(0.68)
+        hideVideoButton.layer.cornerRadius = 12
         hideVideoButton.translatesAutoresizingMaskIntoConstraints = false
         hideVideoButton.accessibilityLabel = "隐藏画面"
 
         exitVideoButton = UIButton(type: .system)
-        exitVideoButton.setTitle("退出播放", for: .normal)
-        exitVideoButton.titleLabel?.font = .systemFont(ofSize: 13, weight: .semibold)
+        exitVideoButton.setTitle("退\n出\n播\n放", for: .normal)
+        exitVideoButton.titleLabel?.numberOfLines = 0
+        exitVideoButton.titleLabel?.textAlignment = .center
+        exitVideoButton.titleLabel?.font = .systemFont(ofSize: 15, weight: .semibold)
         exitVideoButton.tintColor = .white
-        exitVideoButton.backgroundColor = UIColor.black.withAlphaComponent(0.55)
-        exitVideoButton.layer.cornerRadius = 8
+        exitVideoButton.backgroundColor = UIColor.black.withAlphaComponent(0.68)
+        exitVideoButton.layer.cornerRadius = 12
         exitVideoButton.translatesAutoresizingMaskIntoConstraints = false
         exitVideoButton.accessibilityLabel = "退出播放"
 
@@ -173,16 +216,16 @@ final class CarPlayPlaybackContainer: UIView, WKNavigationDelegate, WKScriptMess
             exitAudioButton.widthAnchor.constraint(equalToConstant: 160),
             exitAudioButton.heightAnchor.constraint(equalToConstant: 46),
 
-            // Offset past the CarPlay dashboard sidebar so the buttons stay tappable.
-            hideVideoButton.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 100),
+            // Vertical buttons placed well past the CarPlay dashboard sidebar.
+            hideVideoButton.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 160),
             hideVideoButton.topAnchor.constraint(equalTo: topAnchor, constant: 56),
-            hideVideoButton.widthAnchor.constraint(equalToConstant: 88),
-            hideVideoButton.heightAnchor.constraint(equalToConstant: 36),
+            hideVideoButton.widthAnchor.constraint(equalToConstant: 46),
+            hideVideoButton.heightAnchor.constraint(equalToConstant: 124),
 
-            exitVideoButton.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 100),
-            exitVideoButton.topAnchor.constraint(equalTo: hideVideoButton.bottomAnchor, constant: 8),
-            exitVideoButton.widthAnchor.constraint(equalToConstant: 88),
-            exitVideoButton.heightAnchor.constraint(equalToConstant: 36)
+            exitVideoButton.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 160),
+            exitVideoButton.topAnchor.constraint(equalTo: hideVideoButton.bottomAnchor, constant: 12),
+            exitVideoButton.widthAnchor.constraint(equalToConstant: 46),
+            exitVideoButton.heightAnchor.constraint(equalToConstant: 124)
         ])
 
         showVideoButton.addTarget(self, action: #selector(revealVideo), for: .touchUpInside)
@@ -255,6 +298,7 @@ final class CarPlayPlaybackContainer: UIView, WKNavigationDelegate, WKScriptMess
             exitVideoButton.isHidden = false
             applyVideoHidden(false)
         }
+        onVisibilityChanged?(newState != .idle)
     }
 
     private func applyVideoHidden(_ hidden: Bool) {

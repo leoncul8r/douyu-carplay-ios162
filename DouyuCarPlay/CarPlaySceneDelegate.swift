@@ -28,7 +28,11 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
 
         window.windowLevel = .normal
         let root = UIViewController()
-        root.view.backgroundColor = .black
+        // Keep the overlay transparent and touch-transparent while idle so the
+        // official CarPlay list template stays visible and interactive.
+        root.view.backgroundColor = .clear
+        root.view.isOpaque = false
+        root.view.isUserInteractionEnabled = false
         window.rootViewController = root
         window.makeKeyAndVisible()
         window.isUserInteractionEnabled = true
@@ -36,10 +40,14 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
 
         let container = CarPlayPlaybackContainer(frame: root.view.bounds)
         container.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        container.isUserInteractionEnabled = true
         root.view.addSubview(container)
         playbackContainer = container
         container.onExitRequested = { [weak self] in
             self?.returnToList()
+        }
+        container.onVisibilityChanged = { [weak self] visible in
+            self?.window?.rootViewController?.view.isUserInteractionEnabled = visible
         }
 
         // Edge-swipe back to the list in addition to the on-screen exit buttons.

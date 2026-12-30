@@ -55,10 +55,14 @@ static void DYCForceBoolYES(Class cls, SEL selector) {
 
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
     UIView *hit = [super hitTest:point withEvent:event];
-    if (hit) {
-        return hit;
+    UIView *root = self.rootViewController.view;
+    if (root && !root.isHidden && root.isUserInteractionEnabled) {
+        UIView *rootHit = [root hitTest:point withEvent:event];
+        if (rootHit) {
+            return rootHit;
+        }
     }
-    return self.rootViewController.view;
+    return hit;
 }
 
 - (BOOL)canBecomeFirstResponder {
