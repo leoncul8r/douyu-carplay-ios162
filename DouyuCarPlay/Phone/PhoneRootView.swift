@@ -199,35 +199,49 @@ struct PhoneRootView: View {
                     store.cancelPlayback()
                     showToast("已取消车机播放")
                 } label: {
-                    HStack(spacing: 10) {
+                    HStack(spacing: 12) {
                         Image(systemName: "tv.and.mediabox")
-                            .font(.subheadline)
+                            .font(.title3)
                             .foregroundStyle(.blue)
-                        VStack(alignment: .leading, spacing: 2) {
+                        VStack(alignment: .leading, spacing: 3) {
                             Text(isPlaying ? "CarPlay 正在播放" : "CarPlay 即将播放")
-                                .font(.caption2)
+                                .font(.caption.weight(.medium))
                                 .foregroundStyle(.blue)
                             Text(command.displayName.isEmpty ? command.rid : command.displayName)
-                                .font(.subheadline.weight(.medium))
+                                .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(.primary)
                                 .lineLimit(1)
                         }
-                        Spacer(minLength: 4)
+                        Spacer(minLength: 8)
                         Text("取消播放")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(.blue)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 7)
+                            .background(
+                                RoundedRectangle(cornerRadius: 8)
+                                    .fill(Color.blue.opacity(0.14))
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 8)
+                                    .strokeBorder(Color.blue.opacity(0.5), lineWidth: 1)
+                            )
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
-                    .background(Color(.secondarySystemGroupedBackground))
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 22)
+                    .background(
+                        RoundedRectangle(cornerRadius: 14)
+                            .fill(Color.blue.opacity(0.10))
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 14)
+                            .strokeBorder(Color.blue.opacity(0.45), lineWidth: 1.5)
+                    )
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .overlay(alignment: .top) {
-                    Rectangle()
-                        .fill(Color(.separator))
-                        .frame(height: 0.5)
-                }
+                .padding(.horizontal, 12)
+                .padding(.bottom, 6)
             }
         }
     }
