@@ -6,8 +6,8 @@ enum DYCConstants {
     /// which does not exist in WKWebView on iOS).
     static let mobileUserAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 16_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.2 Mobile/15E148 Safari/604.1"
 
-    static let appGroupID = "group.local.douyucarplay.shared"
-    static let keychainService = "local.douyucarplay.session"
+    static let appGroupID = "group.com.leoncul8r.douyucarplay.shared"
+    static let keychainService = "com.leoncul8r.douyucarplay.session"
 
     static let loginURL = URL(string: "https://passport.douyu.com/")!
     static let mobileBaseURL = "https://m.douyu.com/"
