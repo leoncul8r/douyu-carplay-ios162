@@ -542,6 +542,15 @@ struct PhoneRootView: View {
                     .foregroundStyle(.secondary)
             } header: {
                 Text("安全提示")
+            } footer: {
+                HStack(spacing: 4) {
+                    Text("项目地址：")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                    Link("GitHub", destination: DYCConstants.repositoryURL)
+                        .font(.caption2)
+                }
+                .frame(maxWidth: .infinity, alignment: .center)
             }
         }
         .listStyle(.insetGrouped)

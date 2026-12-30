@@ -11,6 +11,7 @@ enum DYCConstants {
 
     static let loginURL = URL(string: "https://passport.douyu.com/")!
     static let mobileBaseURL = "https://m.douyu.com/"
+    static let repositoryURL = URL(string: "https://github.com/leoncul8r/douyu-carplay-ios162")!
 
     static func roomURL(_ rid: String) -> URL {
         URL(string: "https://m.douyu.com/\(rid)")!
