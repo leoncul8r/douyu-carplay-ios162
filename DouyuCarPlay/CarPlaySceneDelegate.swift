@@ -6,8 +6,12 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     private var window: CPWindow?
     private var interfaceController: CPInterfaceController?
     private var playbackContainer: CarPlayPlaybackContainer?
+    private var mapTemplate: CPMapTemplate?
     private var observers: [NSObjectProtocol] = []
     private let store = SharedStore.shared
+
+    private var listItems: [CarPlayListItem] = []
+    private var selectedIndex: Int = 0
 
     // MARK: - CarPlay scene lifecycle
 
@@ -27,37 +31,32 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         self.window = window
 
         window.windowLevel = .normal
+        window.backgroundColor = .black
+        window.isOpaque = true
+
         let root = UIViewController()
-        // Keep the overlay transparent and touch-transparent while idle so the
-        // official CarPlay list template stays visible and interactive.
-        root.view.backgroundColor = .clear
-        root.view.isOpaque = false
-        root.view.isUserInteractionEnabled = false
+        root.view.backgroundColor = .black
+        root.view.isOpaque = true
         window.rootViewController = root
         window.makeKeyAndVisible()
         window.isUserInteractionEnabled = true
         window.isMultipleTouchEnabled = true
 
+        // CPWindow content is display-only on CarPlay; every action is driven
+        // by the CPMapTemplate controls configured below.
         let container = CarPlayPlaybackContainer(frame: root.view.bounds)
         container.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        container.isUserInteractionEnabled = true
+        container.isUserInteractionEnabled = false
         root.view.addSubview(container)
         playbackContainer = container
-        container.onExitRequested = { [weak self] in
-            self?.returnToList()
+        container.onStateChanged = { [weak self] in
+            self?.updateTemplate()
         }
-        container.onVisibilityChanged = { [weak self] visible in
-            self?.window?.rootViewController?.view.isUserInteractionEnabled = visible
-        }
-
-        // Edge-swipe back to the list in addition to the on-screen exit buttons.
-        let swipe = UISwipeGestureRecognizer(target: self, action: #selector(returnToList))
-        swipe.direction = .left
-        container.addGestureRecognizer(swipe)
 
         store.setCarPlayConnected(true)
         registerObservers()
-        reloadList()
+        installMapTemplate()
+        refreshList()
         if let pending = store.consumePendingCommand() {
             play(rid: pending.rid, displayName: pending.displayName)
         }
@@ -71,6 +70,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         unregisterObservers()
         playbackContainer?.stopPlayback()
         playbackContainer = nil
+        mapTemplate = nil
         self.interfaceController = nil
         self.window = nil
         store.clearActivePlayback()
@@ -90,18 +90,17 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         observers.append(NotificationCenter.default.addObserver(
             forName: .dycStopPlayback, object: nil, queue: .main
         ) { [weak self] _ in
-            self?.returnToList()
+            self?.stopPlayback()
         })
         observers.append(NotificationCenter.default.addObserver(
             forName: .dycReloadList, object: nil, queue: .main
         ) { [weak self] _ in
-            self?.reloadList()
+            self?.refreshList()
         })
         observers.append(NotificationCenter.default.addObserver(
             forName: .dycDataChanged, object: nil, queue: .main
         ) { [weak self] _ in
-            self?.store.syncFromAppGroup()
-            self?.reloadList()
+            self?.refreshList()
         })
     }
 
@@ -110,36 +109,105 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         observers.removeAll()
     }
 
-    // MARK: - Templates
+    // MARK: - Template
 
-    private func reloadList() {
+    /// A CPMapTemplate is the only root template that lets the app draw its
+    /// own content in CPWindow, and its navigation bar / map buttons are the
+    /// only controls that receive touches on the car screen.
+    private func installMapTemplate() {
         guard let interfaceController else { return }
-        store.syncFromAppGroup()
-        let liveFavorites = store.favorites.filter { $0.isLive }
-        let items: [CPListItem] = liveFavorites.map { fav in
-            let detail = [fav.category, fav.popularity.isEmpty ? "" : "\(fav.popularity)热度"]
-                .filter { !$0.isEmpty }.joined(separator: " · ")
-            let isReplay = store.isReplay(fav.rid)
-            let status = isReplay ? "轮播中" : "直播中"
-            let item = CPListItem(text: fav.displayName, detailText: detail.isEmpty ? status : "\(status) · \(detail)")
-            item.handler = { [weak self] _, completion in
-                self?.play(rid: fav.rid, displayName: fav.displayName)
-                completion()
-            }
-            return item
-        }
-        let rows = items.isEmpty ? [emptyItem()] : items
-        let template = CPListTemplate(
-            title: "收藏在播 · \(liveFavorites.count) 个",
-            sections: [CPListSection(items: rows)]
-        )
+        let template = CPMapTemplate()
+        template.automaticallyHidesNavigationBar = false
+        template.hidesButtonsWithNavigationBar = false
+        mapTemplate = template
         interfaceController.setRootTemplate(template, animated: false) { _, _ in }
     }
 
-    private func emptyItem() -> CPListItem {
-        let item = CPListItem(text: "暂无在播收藏", detailText: "手机端收藏的主播开播后会显示在这里")
-        item.isEnabled = false
-        return item
+    private func updateTemplate() {
+        guard let template = mapTemplate else { return }
+        let state = playbackContainer?.state ?? .idle
+
+        switch state {
+        case .idle:
+            let hasItems = !listItems.isEmpty
+            let previous = CPBarButton(title: "上一条") { [weak self] _ in
+                self?.moveSelection(-1)
+            }
+            previous.isEnabled = listItems.count > 1
+            let next = CPBarButton(title: "下一条") { [weak self] _ in
+                self?.moveSelection(1)
+            }
+            next.isEnabled = listItems.count > 1
+            template.leadingNavigationBarButtons = [previous]
+            template.trailingNavigationBarButtons = [next]
+
+            if hasItems {
+                let playButton = CPMapButton { [weak self] _ in
+                    self?.playSelected()
+                }
+                playButton.image = UIImage(systemName: "play.circle.fill")
+                template.mapButtons = [playButton]
+            } else {
+                template.mapButtons = []
+            }
+
+        case .audioOnly, .video:
+            let exitButton = CPBarButton(title: "退出播放") { [weak self] _ in
+                self?.stopPlayback()
+            }
+            let toggleButton = CPBarButton(title: state == .video ? "隐藏画面" : "显示画面") { [weak self] _ in
+                self?.toggleVideo()
+            }
+            template.leadingNavigationBarButtons = [exitButton]
+            template.trailingNavigationBarButtons = [toggleButton]
+
+            let toggleMapButton = CPMapButton { [weak self] _ in
+                self?.toggleVideo()
+            }
+            toggleMapButton.image = UIImage(systemName: state == .video ? "eye.slash.fill" : "eye.fill")
+            let exitMapButton = CPMapButton { [weak self] _ in
+                self?.stopPlayback()
+            }
+            exitMapButton.image = UIImage(systemName: "xmark.circle.fill")
+            template.mapButtons = [toggleMapButton, exitMapButton]
+        }
+    }
+
+    // MARK: - List
+
+    private func refreshList() {
+        store.syncFromAppGroup()
+        let liveFavorites = store.favorites.filter { $0.isLive }
+        listItems = liveFavorites.map { fav in
+            let detail = [fav.category, fav.popularity.isEmpty ? "" : "\(fav.popularity)热度"]
+                .filter { !$0.isEmpty }
+                .joined(separator: " · ")
+            let status = store.isReplay(fav.rid) ? "轮播中" : "直播中"
+            return CarPlayListItem(
+                rid: fav.rid,
+                title: fav.displayName,
+                detail: detail.isEmpty ? status : "\(status) · \(detail)"
+            )
+        }
+        if selectedIndex >= listItems.count {
+            selectedIndex = max(0, listItems.count - 1)
+        }
+        selectedIndex = max(0, selectedIndex)
+        playbackContainer?.updateList(items: listItems, selectedIndex: selectedIndex)
+        updateTemplate()
+    }
+
+    private func moveSelection(_ delta: Int) {
+        guard !listItems.isEmpty else { return }
+        let count = listItems.count
+        selectedIndex = ((selectedIndex + delta) % count + count) % count
+        playbackContainer?.updateList(items: listItems, selectedIndex: selectedIndex)
+    }
+
+    private func playSelected() {
+        guard listItems.indices.contains(selectedIndex) else { return }
+        let item = listItems[selectedIndex]
+        play(rid: item.rid, displayName: item.title)
     }
 
     // MARK: - Playback
@@ -152,11 +220,25 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
             displayName: name,
             showVideoImmediately: store.showVideoByDefault
         )
+        updateTemplate()
     }
 
-    @objc private func returnToList() {
+    private func toggleVideo() {
+        guard let container = playbackContainer else { return }
+        switch container.state {
+        case .idle:
+            return
+        case .audioOnly:
+            container.setVideoVisible(true)
+        case .video:
+            container.setVideoVisible(false)
+        }
+        updateTemplate()
+    }
+
+    private func stopPlayback() {
         playbackContainer?.stopPlayback()
         store.clearActivePlayback()
-        reloadList()
+        refreshList()
     }
 }

@@ -53,18 +53,6 @@ static void DYCForceBoolYES(Class cls, SEL selector) {
 
 @implementation CPWindow (DouyuBridge)
 
-- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
-    UIView *hit = [super hitTest:point withEvent:event];
-    UIView *root = self.rootViewController.view;
-    if (root && !root.isHidden && root.isUserInteractionEnabled) {
-        UIView *rootHit = [root hitTest:point withEvent:event];
-        if (rootHit) {
-            return rootHit;
-        }
-    }
-    return hit;
-}
-
 - (BOOL)canBecomeFirstResponder {
     return YES;
 }

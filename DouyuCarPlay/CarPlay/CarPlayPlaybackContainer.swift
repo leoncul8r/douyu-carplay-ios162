@@ -1,33 +1,55 @@
 import UIKit
 import WebKit
 
-/// The single persistent H5 playback container mounted on the CarPlay window.
-/// It creates the only live WebView in the app: audio and video both come from
-/// this one Douyu mobile player, with the video layer hidden or revealed via JS.
+struct CarPlayListItem {
+    let rid: String
+    let title: String
+    let detail: String
+}
+
+/// The single persistent content view mounted on the CarPlay window.
+///
+/// CarPlay never delivers touches to views inside CPWindow, so everything
+/// drawn here is display-only: the idle list, the audio page and the video.
+/// All interaction is driven by the CPMapTemplate controls owned by
+/// CarPlaySceneDelegate (navigation bar buttons and map buttons).
 final class CarPlayPlaybackContainer: UIView, WKNavigationDelegate, WKScriptMessageHandler {
 
-    private enum State {
+    enum State {
         case idle
         case audioOnly
         case video
     }
 
-    private var state: State = .idle
+    private(set) var state: State = .idle
     private var currentRID: String?
     private var currentDisplayName: String = ""
-    private let webView: WKWebView
-    private let audioOverlay: UIView
-    private let showVideoButton: UIButton
-    private let audioStatusLabel: UILabel
-    private let audioTitleLabel: UILabel
-    private let hideVideoButton: UIButton
-    private let exitVideoButton: UIButton
-    private let exitAudioButton: UIButton
+    private var listItems: [CarPlayListItem] = []
+    private var selectedIndex: Int = 0
 
-    /// Invoked when the user taps an exit button; the scene stops playback and shows the list.
-    var onExitRequested: (() -> Void)?
-    /// Lets the scene enable touch on the overlay root only while playback is active.
-    var onVisibilityChanged: ((Bool) -> Void)?
+    /// Fired whenever the playback state changes so the scene can refresh
+    /// the template buttons.
+    var onStateChanged: (() -> Void)?
+
+    private let webView: WKWebView
+
+    // Idle list
+    private let listView = UIView()
+    private let listHeaderTitle = UILabel()
+    private let listHeaderCount = UILabel()
+    private let rowsStack = UIStackView()
+    private let listHintLabel = UILabel()
+    private let emptyStack = UIStackView()
+    private let emptyIcon = UIImageView()
+    private let emptyTitle = UILabel()
+    private let emptySubtitle = UILabel()
+
+    // Audio-only page
+    private let audioCover = UIView()
+    private let audioIcon = UIImageView()
+    private let audioTitleLabel = UILabel()
+    private let audioStatusLabel = UILabel()
+    private let audioHintLabel = UILabel()
 
     override init(frame: CGRect) {
         let config = WKWebViewConfiguration()
@@ -37,6 +59,7 @@ final class CarPlayPlaybackContainer: UIView, WKNavigationDelegate, WKScriptMess
         let contentController = WKUserContentController()
         let js = """
         (function() {
+          window.__dycShouldAutoPlay = true;
           var style = document.getElementById('dyc-video-visibility');
           if (!style) {
             style = document.createElement('style');
@@ -76,7 +99,7 @@ final class CarPlayPlaybackContainer: UIView, WKNavigationDelegate, WKScriptMess
                 v.style.setProperty('object-position', 'center center', 'important');
                 v.style.setProperty('background', '#000', 'important');
                 v.style.setProperty('z-index', '2147483647', 'important');
-                if (v.paused && window.__dycShouldAutoPlay) {
+                if (v.paused) {
                   v.play().catch(function() {});
                 }
               }
@@ -85,8 +108,8 @@ final class CarPlayPlaybackContainer: UIView, WKNavigationDelegate, WKScriptMess
           }
           window.dycSetVideoHidden = apply;
           apply(window.__dycVideoHidden === true);
-          if (!window.__dycObserverInstalled) {
-            window.__dycObserverInstalled = true;
+          if (!window.__dycVideoObserverInstalled) {
+            window.__dycVideoObserverInstalled = true;
             new MutationObserver(function(mutations) {
               var hasVideo = false;
               for (var i = 0; i < mutations.length && !hasVideo; i++) {
@@ -115,139 +138,194 @@ final class CarPlayPlaybackContainer: UIView, WKNavigationDelegate, WKScriptMess
         webView.backgroundColor = .black
         webView.scrollView.isScrollEnabled = false
 
-        audioOverlay = UIView()
-        audioOverlay.backgroundColor = UIColor.black.withAlphaComponent(0.94)
-
-        showVideoButton = UIButton(type: .system)
-        showVideoButton.setTitle("显示画面", for: .normal)
-        showVideoButton.titleLabel?.font = .systemFont(ofSize: 18, weight: .semibold)
-        showVideoButton.backgroundColor = UIColor.white.withAlphaComponent(0.16)
-        showVideoButton.tintColor = .white
-        showVideoButton.layer.cornerRadius = 10
-        showVideoButton.translatesAutoresizingMaskIntoConstraints = false
-
-        audioTitleLabel = UILabel()
-        audioTitleLabel.textColor = .white
-        audioTitleLabel.font = .systemFont(ofSize: 16, weight: .medium)
-        audioTitleLabel.textAlignment = .center
-        audioTitleLabel.translatesAutoresizingMaskIntoConstraints = false
-
-        audioStatusLabel = UILabel()
-        audioStatusLabel.text = "仅音频播放中"
-        audioStatusLabel.textColor = UIColor.white.withAlphaComponent(0.72)
-        audioStatusLabel.font = .systemFont(ofSize: 14)
-        audioStatusLabel.textAlignment = .center
-        audioStatusLabel.translatesAutoresizingMaskIntoConstraints = false
-
-        hideVideoButton = UIButton(type: .system)
-        hideVideoButton.setTitle("隐\n藏\n画\n面", for: .normal)
-        hideVideoButton.titleLabel?.numberOfLines = 0
-        hideVideoButton.titleLabel?.textAlignment = .center
-        hideVideoButton.titleLabel?.font = .systemFont(ofSize: 15, weight: .semibold)
-        hideVideoButton.tintColor = .white
-        hideVideoButton.backgroundColor = UIColor.black.withAlphaComponent(0.68)
-        hideVideoButton.layer.cornerRadius = 12
-        hideVideoButton.translatesAutoresizingMaskIntoConstraints = false
-        hideVideoButton.accessibilityLabel = "隐藏画面"
-
-        exitVideoButton = UIButton(type: .system)
-        exitVideoButton.setTitle("退\n出\n播\n放", for: .normal)
-        exitVideoButton.titleLabel?.numberOfLines = 0
-        exitVideoButton.titleLabel?.textAlignment = .center
-        exitVideoButton.titleLabel?.font = .systemFont(ofSize: 15, weight: .semibold)
-        exitVideoButton.tintColor = .white
-        exitVideoButton.backgroundColor = UIColor.black.withAlphaComponent(0.68)
-        exitVideoButton.layer.cornerRadius = 12
-        exitVideoButton.translatesAutoresizingMaskIntoConstraints = false
-        exitVideoButton.accessibilityLabel = "退出播放"
-
-        exitAudioButton = UIButton(type: .system)
-        exitAudioButton.setTitle("退出播放", for: .normal)
-        exitAudioButton.titleLabel?.font = .systemFont(ofSize: 16, weight: .semibold)
-        exitAudioButton.tintColor = .white
-        exitAudioButton.backgroundColor = UIColor.white.withAlphaComponent(0.16)
-        exitAudioButton.layer.cornerRadius = 10
-        exitAudioButton.translatesAutoresizingMaskIntoConstraints = false
-        exitAudioButton.accessibilityLabel = "退出播放"
-
         super.init(frame: frame)
         contentController.add(self, name: "dycBridge")
         backgroundColor = .black
-        isHidden = true
+        clipsToBounds = true
 
         webView.navigationDelegate = self
+
+        configureListView()
+        configureAudioCover()
+
         addSubview(webView)
-        addSubview(audioOverlay)
-        audioOverlay.addSubview(showVideoButton)
-        audioOverlay.addSubview(audioTitleLabel)
-        audioOverlay.addSubview(audioStatusLabel)
-        audioOverlay.addSubview(exitAudioButton)
-        addSubview(hideVideoButton)
-        addSubview(exitVideoButton)
+        addSubview(audioCover)
+        addSubview(listView)
 
         webView.translatesAutoresizingMaskIntoConstraints = false
-        audioOverlay.translatesAutoresizingMaskIntoConstraints = false
+        audioCover.translatesAutoresizingMaskIntoConstraints = false
+        listView.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
             webView.topAnchor.constraint(equalTo: topAnchor),
             webView.leadingAnchor.constraint(equalTo: leadingAnchor),
             webView.trailingAnchor.constraint(equalTo: trailingAnchor),
             webView.bottomAnchor.constraint(equalTo: bottomAnchor),
 
-            audioOverlay.topAnchor.constraint(equalTo: topAnchor),
-            audioOverlay.leadingAnchor.constraint(equalTo: leadingAnchor),
-            audioOverlay.trailingAnchor.constraint(equalTo: trailingAnchor),
-            audioOverlay.bottomAnchor.constraint(equalTo: bottomAnchor),
+            audioCover.topAnchor.constraint(equalTo: topAnchor),
+            audioCover.leadingAnchor.constraint(equalTo: leadingAnchor),
+            audioCover.trailingAnchor.constraint(equalTo: trailingAnchor),
+            audioCover.bottomAnchor.constraint(equalTo: bottomAnchor),
 
-            showVideoButton.centerXAnchor.constraint(equalTo: audioOverlay.centerXAnchor),
-            showVideoButton.centerYAnchor.constraint(equalTo: audioOverlay.centerYAnchor, constant: -48),
-            showVideoButton.widthAnchor.constraint(equalToConstant: 160),
-            showVideoButton.heightAnchor.constraint(equalToConstant: 46),
-
-            audioTitleLabel.topAnchor.constraint(equalTo: showVideoButton.bottomAnchor, constant: 24),
-            audioTitleLabel.leadingAnchor.constraint(equalTo: audioOverlay.leadingAnchor, constant: 24),
-            audioTitleLabel.trailingAnchor.constraint(equalTo: audioOverlay.trailingAnchor, constant: -24),
-
-            audioStatusLabel.topAnchor.constraint(equalTo: audioTitleLabel.bottomAnchor, constant: 6),
-            audioStatusLabel.leadingAnchor.constraint(equalTo: audioOverlay.leadingAnchor, constant: 24),
-            audioStatusLabel.trailingAnchor.constraint(equalTo: audioOverlay.trailingAnchor, constant: -24),
-
-            exitAudioButton.centerXAnchor.constraint(equalTo: audioOverlay.centerXAnchor),
-            exitAudioButton.topAnchor.constraint(equalTo: audioStatusLabel.bottomAnchor, constant: 28),
-            exitAudioButton.widthAnchor.constraint(equalToConstant: 160),
-            exitAudioButton.heightAnchor.constraint(equalToConstant: 46),
-
-            // Vertical buttons placed well past the CarPlay dashboard sidebar.
-            hideVideoButton.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 160),
-            hideVideoButton.topAnchor.constraint(equalTo: topAnchor, constant: 56),
-            hideVideoButton.widthAnchor.constraint(equalToConstant: 46),
-            hideVideoButton.heightAnchor.constraint(equalToConstant: 124),
-
-            exitVideoButton.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 160),
-            exitVideoButton.topAnchor.constraint(equalTo: hideVideoButton.bottomAnchor, constant: 12),
-            exitVideoButton.widthAnchor.constraint(equalToConstant: 46),
-            exitVideoButton.heightAnchor.constraint(equalToConstant: 124)
+            listView.topAnchor.constraint(equalTo: topAnchor),
+            listView.leadingAnchor.constraint(equalTo: leadingAnchor),
+            listView.trailingAnchor.constraint(equalTo: trailingAnchor),
+            listView.bottomAnchor.constraint(equalTo: bottomAnchor)
         ])
 
-        showVideoButton.addTarget(self, action: #selector(revealVideo), for: .touchUpInside)
-        hideVideoButton.addTarget(self, action: #selector(concealVideo), for: .touchUpInside)
-        exitVideoButton.addTarget(self, action: #selector(requestExit), for: .touchUpInside)
-        exitAudioButton.addTarget(self, action: #selector(requestExit), for: .touchUpInside)
+        applyState(.idle)
     }
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
-    // MARK: - Public
+    // MARK: - Subview setup
+
+    private func configureListView() {
+        listView.backgroundColor = UIColor(red: 0.055, green: 0.06, blue: 0.078, alpha: 1)
+        listView.isHidden = true
+
+        listHeaderTitle.text = "收藏在播"
+        listHeaderTitle.textColor = .white
+        listHeaderTitle.font = .systemFont(ofSize: 26, weight: .bold)
+        listHeaderTitle.translatesAutoresizingMaskIntoConstraints = false
+
+        listHeaderCount.textColor = UIColor.white.withAlphaComponent(0.6)
+        listHeaderCount.font = .systemFont(ofSize: 15, weight: .medium)
+        listHeaderCount.textAlignment = .right
+        listHeaderCount.translatesAutoresizingMaskIntoConstraints = false
+
+        rowsStack.axis = .vertical
+        rowsStack.spacing = 10
+        rowsStack.translatesAutoresizingMaskIntoConstraints = false
+
+        listHintLabel.text = "用「上一条 / 下一条」切换，点右下角播放按钮进入车机播放"
+        listHintLabel.textColor = UIColor.white.withAlphaComponent(0.45)
+        listHintLabel.font = .systemFont(ofSize: 14, weight: .regular)
+        listHintLabel.numberOfLines = 1
+        listHintLabel.adjustsFontSizeToFitWidth = true
+        listHintLabel.minimumScaleFactor = 0.8
+        listHintLabel.translatesAutoresizingMaskIntoConstraints = false
+
+        emptyIcon.image = UIImage(systemName: "tv")
+        emptyIcon.tintColor = UIColor.white.withAlphaComponent(0.45)
+        emptyIcon.contentMode = .scaleAspectFit
+        emptyIcon.translatesAutoresizingMaskIntoConstraints = false
+
+        emptyTitle.text = "暂无在播收藏"
+        emptyTitle.textColor = .white
+        emptyTitle.font = .systemFont(ofSize: 24, weight: .semibold)
+        emptyTitle.textAlignment = .center
+
+        emptySubtitle.text = "在手机端收藏的主播开播后会显示在这里"
+        emptySubtitle.textColor = UIColor.white.withAlphaComponent(0.55)
+        emptySubtitle.font = .systemFont(ofSize: 16, weight: .regular)
+        emptySubtitle.textAlignment = .center
+        emptySubtitle.numberOfLines = 0
+
+        emptyStack.axis = .vertical
+        emptyStack.alignment = .center
+        emptyStack.spacing = 10
+        emptyStack.translatesAutoresizingMaskIntoConstraints = false
+        emptyStack.addArrangedSubview(emptyIcon)
+        emptyStack.addArrangedSubview(emptyTitle)
+        emptyStack.addArrangedSubview(emptySubtitle)
+        emptyStack.setCustomSpacing(18, after: emptyIcon)
+
+        listView.addSubview(listHeaderTitle)
+        listView.addSubview(listHeaderCount)
+        listView.addSubview(rowsStack)
+        listView.addSubview(listHintLabel)
+        listView.addSubview(emptyStack)
+
+        NSLayoutConstraint.activate([
+            listHeaderTitle.topAnchor.constraint(equalTo: listView.safeAreaLayoutGuide.topAnchor, constant: 56),
+            listHeaderTitle.leadingAnchor.constraint(equalTo: listView.leadingAnchor, constant: 28),
+
+            listHeaderCount.centerYAnchor.constraint(equalTo: listHeaderTitle.centerYAnchor),
+            listHeaderCount.trailingAnchor.constraint(equalTo: listView.trailingAnchor, constant: -28),
+            listHeaderCount.leadingAnchor.constraint(greaterThanOrEqualTo: listHeaderTitle.trailingAnchor, constant: 12),
+
+            rowsStack.topAnchor.constraint(equalTo: listHeaderTitle.bottomAnchor, constant: 16),
+            rowsStack.leadingAnchor.constraint(equalTo: listView.leadingAnchor, constant: 24),
+            rowsStack.trailingAnchor.constraint(equalTo: listView.trailingAnchor, constant: -24),
+
+            listHintLabel.leadingAnchor.constraint(equalTo: listView.leadingAnchor, constant: 28),
+            listHintLabel.trailingAnchor.constraint(lessThanOrEqualTo: listView.trailingAnchor, constant: -132),
+            listHintLabel.bottomAnchor.constraint(equalTo: listView.safeAreaLayoutGuide.bottomAnchor, constant: -16),
+
+            emptyIcon.widthAnchor.constraint(equalToConstant: 64),
+            emptyIcon.heightAnchor.constraint(equalToConstant: 64),
+            emptyStack.centerXAnchor.constraint(equalTo: listView.centerXAnchor),
+            emptyStack.centerYAnchor.constraint(equalTo: listView.centerYAnchor, constant: 8),
+            emptyStack.leadingAnchor.constraint(greaterThanOrEqualTo: listView.leadingAnchor, constant: 32),
+            emptyStack.trailingAnchor.constraint(lessThanOrEqualTo: listView.trailingAnchor, constant: -32)
+        ])
+    }
+
+    private func configureAudioCover() {
+        audioCover.backgroundColor = UIColor(red: 0.06, green: 0.07, blue: 0.095, alpha: 1)
+        audioCover.isHidden = true
+
+        audioIcon.image = UIImage(systemName: "waveform.circle.fill")
+        audioIcon.tintColor = UIColor.white.withAlphaComponent(0.85)
+        audioIcon.contentMode = .scaleAspectFit
+        audioIcon.translatesAutoresizingMaskIntoConstraints = false
+
+        audioTitleLabel.textColor = .white
+        audioTitleLabel.font = .systemFont(ofSize: 32, weight: .bold)
+        audioTitleLabel.textAlignment = .center
+        audioTitleLabel.numberOfLines = 2
+
+        audioStatusLabel.text = "仅音频播放中"
+        audioStatusLabel.textColor = UIColor.white.withAlphaComponent(0.72)
+        audioStatusLabel.font = .systemFont(ofSize: 19, weight: .medium)
+        audioStatusLabel.textAlignment = .center
+
+        audioHintLabel.text = "点右上角「显示画面」查看直播画面\n点左上角「退出播放」返回收藏列表"
+        audioHintLabel.textColor = UIColor.white.withAlphaComponent(0.5)
+        audioHintLabel.font = .systemFont(ofSize: 15, weight: .regular)
+        audioHintLabel.textAlignment = .center
+        audioHintLabel.numberOfLines = 2
+
+        let stack = UIStackView(arrangedSubviews: [audioIcon, audioTitleLabel, audioStatusLabel, audioHintLabel])
+        stack.axis = .vertical
+        stack.alignment = .center
+        stack.spacing = 8
+        stack.setCustomSpacing(18, after: audioIcon)
+        stack.setCustomSpacing(26, after: audioStatusLabel)
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        audioCover.addSubview(stack)
+
+        NSLayoutConstraint.activate([
+            audioIcon.widthAnchor.constraint(equalToConstant: 72),
+            audioIcon.heightAnchor.constraint(equalToConstant: 72),
+            stack.centerXAnchor.constraint(equalTo: audioCover.centerXAnchor),
+            stack.centerYAnchor.constraint(equalTo: audioCover.centerYAnchor, constant: 6),
+            stack.leadingAnchor.constraint(greaterThanOrEqualTo: audioCover.leadingAnchor, constant: 40),
+            stack.trailingAnchor.constraint(lessThanOrEqualTo: audioCover.trailingAnchor, constant: -40)
+        ])
+    }
+
+    // MARK: - Public API
 
     var isPlaying: Bool { state != .idle }
+
+    var isVideoVisible: Bool { state == .video }
+
+    func updateList(items: [CarPlayListItem], selectedIndex: Int) {
+        self.listItems = items
+        self.selectedIndex = selectedIndex
+        if state == .idle {
+            renderList()
+        }
+    }
 
     func play(rid: String, displayName: String, showVideoImmediately: Bool) {
         currentRID = rid
         currentDisplayName = displayName
         audioTitleLabel.text = displayName
-        audioStatusLabel.text = "仅音频播放中"
-        isHidden = false
+        audioStatusLabel.text = "正在加载直播音频…"
 
         Task { @MainActor in
             await DouyuAuth.shared.restoreCookies(to: webView)
@@ -257,48 +335,56 @@ final class CarPlayPlaybackContainer: UIView, WKNavigationDelegate, WKScriptMess
         }
     }
 
-    @objc func revealVideo() {
-        applyState(.video)
+    func setVideoVisible(_ visible: Bool) {
+        guard state != .idle else { return }
+        applyState(visible ? .video : .audioOnly)
     }
 
-    @objc func concealVideo() {
-        applyState(.audioOnly)
-    }
-
-    @objc private func requestExit() {
-        onExitRequested?()
-    }
-
-    /// Called when returning to the CarPlay list: pause and detach the overlay.
+    /// Pause playback and return to the idle list.
     func stopPlayback() {
+        guard state != .idle else { return }
         currentRID = nil
         applyVideoHidden(true)
         webView.evaluateJavaScript("document.querySelectorAll('video').forEach(function(v){ v.pause(); });")
+        webView.load(URLRequest(url: URL(string: "about:blank")!))
         applyState(.idle)
-        isHidden = true
     }
 
     // MARK: - State
 
     private func applyState(_ newState: State) {
+        let old = state
         state = newState
         switch newState {
         case .idle:
-            audioOverlay.isHidden = true
-            hideVideoButton.isHidden = true
-            exitVideoButton.isHidden = true
+            audioCover.isHidden = true
+            listView.isHidden = false
+            renderList()
         case .audioOnly:
-            audioOverlay.isHidden = false
-            hideVideoButton.isHidden = true
-            exitVideoButton.isHidden = true
+            listView.isHidden = true
+            audioCover.isHidden = false
             applyVideoHidden(true)
         case .video:
-            audioOverlay.isHidden = true
-            hideVideoButton.isHidden = false
-            exitVideoButton.isHidden = false
+            listView.isHidden = true
+            audioCover.isHidden = true
             applyVideoHidden(false)
+            scheduleVideoRefresh()
         }
-        onVisibilityChanged?(newState != .idle)
+        if old != newState {
+            onStateChanged?()
+        }
+    }
+
+    /// Douyu's mobile player mounts its <video> asynchronously; re-apply the
+    /// fullscreen layout a few times after switching so the picture appears
+    /// even when the element is created late.
+    private func scheduleVideoRefresh() {
+        for delay in [0.5, 1.5, 3.0] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                guard let self, self.state == .video else { return }
+                self.applyVideoHidden(false)
+            }
+        }
     }
 
     private func applyVideoHidden(_ hidden: Bool) {
@@ -307,21 +393,111 @@ final class CarPlayPlaybackContainer: UIView, WKNavigationDelegate, WKScriptMess
         webView.evaluateJavaScript(js)
     }
 
+    // MARK: - Idle list rendering
+
+    private func renderList() {
+        listHeaderCount.text = "第 \(selectedIndex + 1) / \(listItems.count) 个在播"
+
+        rowsStack.arrangedSubviews.forEach { view in
+            rowsStack.removeArrangedSubview(view)
+            view.removeFromSuperview()
+        }
+
+        let isEmpty = listItems.isEmpty
+        rowsStack.isHidden = isEmpty
+        emptyStack.isHidden = !isEmpty
+        listHintLabel.isHidden = isEmpty
+
+        guard !isEmpty else { return }
+
+        let maxVisible = 3
+        var start = max(0, selectedIndex - maxVisible / 2)
+        if start + maxVisible > listItems.count {
+            start = max(0, listItems.count - maxVisible)
+        }
+        let end = min(listItems.count, start + maxVisible)
+        for index in start..<end {
+            rowsStack.addArrangedSubview(makeRow(item: listItems[index], index: index, selected: index == selectedIndex))
+        }
+    }
+
+    private func makeRow(item: CarPlayListItem, index: Int, selected: Bool) -> UIView {
+        let row = UIView()
+        row.translatesAutoresizingMaskIntoConstraints = false
+        row.layer.cornerRadius = 14
+        row.layer.cornerCurve = .continuous
+        if selected {
+            row.backgroundColor = UIColor.white.withAlphaComponent(0.94)
+        } else {
+            row.backgroundColor = UIColor.white.withAlphaComponent(0.09)
+        }
+
+        let icon = UIImageView(image: UIImage(systemName: selected ? "play.circle.fill" : "play.circle"))
+        icon.contentMode = .scaleAspectFit
+        icon.tintColor = selected ? .black : UIColor.white.withAlphaComponent(0.55)
+        icon.translatesAutoresizingMaskIntoConstraints = false
+
+        let title = UILabel()
+        title.text = item.title
+        title.font = .systemFont(ofSize: 21, weight: .semibold)
+        title.textColor = selected ? .black : .white
+        title.lineBreakMode = .byTruncatingTail
+
+        let detail = UILabel()
+        detail.text = item.detail
+        detail.font = .systemFont(ofSize: 14, weight: .regular)
+        detail.textColor = selected ? UIColor.black.withAlphaComponent(0.62) : UIColor.white.withAlphaComponent(0.55)
+        detail.lineBreakMode = .byTruncatingTail
+
+        let textStack = UIStackView(arrangedSubviews: [title, detail])
+        textStack.axis = .vertical
+        textStack.spacing = 3
+        textStack.translatesAutoresizingMaskIntoConstraints = false
+
+        row.addSubview(icon)
+        row.addSubview(textStack)
+
+        NSLayoutConstraint.activate([
+            row.heightAnchor.constraint(equalToConstant: 68),
+            icon.leadingAnchor.constraint(equalTo: row.leadingAnchor, constant: 18),
+            icon.centerYAnchor.constraint(equalTo: row.centerYAnchor),
+            icon.widthAnchor.constraint(equalToConstant: 28),
+            icon.heightAnchor.constraint(equalToConstant: 28),
+            textStack.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 14),
+            textStack.trailingAnchor.constraint(lessThanOrEqualTo: row.trailingAnchor, constant: -18),
+            textStack.centerYAnchor.constraint(equalTo: row.centerYAnchor)
+        ])
+        return row
+    }
+
     // MARK: - WKNavigationDelegate
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        applyVideoHidden(state == .audioOnly || state == .idle)
-        webView.evaluateJavaScript("window.__dycShouldAutoPlay = true;")
+        if state == .audioOnly {
+            audioStatusLabel.text = "仅音频播放中"
+        }
+        applyVideoHidden(state != .video)
+        if state == .video {
+            scheduleVideoRefresh()
+        }
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-        audioStatusLabel.text = "加载失败，请重试"
+        if state == .audioOnly {
+            audioStatusLabel.text = "加载失败，请退出后重试"
+        }
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        if state == .audioOnly {
+            audioStatusLabel.text = "加载失败，请退出后重试"
+        }
     }
 
     // MARK: - WKScriptMessageHandler
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard message.name == "dycBridge" else { return }
-        applyVideoHidden(state == .audioOnly || state == .idle)
+        guard message.name == "dycBridge", state != .idle else { return }
+        applyVideoHidden(state != .video)
     }
 }
